@@ -21,6 +21,28 @@ func frame(s: Dictionary) -> Dictionary:
 		"seed": s.seed, "truces": s.truces,
 		"historyTail": s.history.filter(func(h): return not h.has("cities")).slice(-5), "ending": s.ending}
 
+# Compare the pinned web simulation with erosion disabled. Only the narrative
+# labels and the old prosperity-based finale were intentionally superseded.
+func comparable(value: Dictionary) -> Dictionary:
+	var result = value.duplicate(true)
+	for c in result.cities:
+		for record in c.barrierResults:
+			record.erase("title")
+			record.erase("text")
+	for entry in result.historyTail:
+		if entry.kind in ["屏障结果", "AI屏障复核"]:
+			entry.erase("text")
+			if entry.has("result"):
+				entry.result.erase("title")
+				entry.result.erase("text")
+	if result.ending != null:
+		var ending = result.ending
+		for record in ending.barriers:
+			record.erase("title")
+			record.erase("text")
+		result.ending = {"values":ending.values, "barriers":ending.barriers, "source":ending.source}
+	return result
+
 func check(value: bool, message: String) -> void:
 	if not value:
 		failures.append(message)
@@ -46,6 +68,8 @@ func compare(actual: Variant, expected: Variant, path: String) -> void:
 
 func run() -> void:
 	var rules = WorldRules.new()
+	rules.config = rules.config.duplicate(true)
+	rules.config.erosion_loss = 0
 	var path = ProjectSettings.globalize_path("res://").path_join("../godot-test-data/reference.json")
 	if not FileAccess.file_exists(path):
 		printerr("Run node tools/godot-reference.mjs from the repository first.")
@@ -55,7 +79,7 @@ func run() -> void:
 	for scenario in scenarios:
 		var s = rules.initial(int(scenario.seed))
 		var last_before = s
-		compare(frame(s), scenario.frames[0], scenario.name + "/initial")
+		compare(comparable(frame(s)), comparable(scenario.frames[0]), scenario.name + "/initial")
 		for i in scenario.ops.size():
 			var op = scenario.ops[i]
 			var next = s
@@ -72,7 +96,7 @@ func run() -> void:
 			else:
 				check(not next.has("error"), scenario.name + ": unexpected rejection")
 				s = next
-			compare(frame(s), scenario.frames[i + 1], scenario.name + "/%d" % i)
+			compare(comparable(frame(s)), comparable(scenario.frames[i + 1]), scenario.name + "/%d" % i)
 		print("Reference scenario: ", scenario.name)
 	for text in ["", "无限资源", "守护粮食与和平", "大家幸福"]:
 		check(WorldRules.parse_oath(text).has("error"), "Must reject oath: " + text)

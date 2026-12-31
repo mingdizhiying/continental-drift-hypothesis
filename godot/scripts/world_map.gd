@@ -1,4 +1,5 @@
 extends Control
+signal landmark_selected(target: String)
 signal city_selected(id: String)
 const CITY_SCENE = preload("res://scenes/city_view.tscn")
 const Relief = preload("res://scripts/island.gd")
@@ -34,9 +35,19 @@ func frame_rect() -> Rect2:
 func focus_home() -> void:
 	if state.is_empty():
 		return
+	zoom_city(state.current)
+
+func zoom_city(id: String) -> void:
+	if not vision.full.has(id):
+		return
 	auto_fit = false
-	world_scale = 3.35
-	locate(state.current)
+	var bounds = Rect2(Vector2.ZERO,Vector2.ZERO)
+	for tile in views[id].plates:
+		for point in tile.polygon:
+			bounds = bounds.expand(point)
+	var room = frame_rect().size
+	world_scale = clampf(minf((room.x-60)/(bounds.size.x+12),(room.y-64)/(bounds.size.y+45)), MIN_ZOOM, 3.35)
+	locate(id)
 
 func locate(id: String) -> void:
 	if vision.full.has(id):
@@ -93,7 +104,7 @@ func _refresh_layers() -> void:
 			for tile in view.plates:
 				for p in tile.polygon:
 					bounds = bounds.expand(point+p*world_scale)
-			bounds = bounds.grow_individual(0,12*world_scale,0,10*world_scale)
+			bounds = bounds.grow_individual(0,(32 if view.relief.shield else 12)*world_scale,0,10*world_scale)
 		else:
 			view.get_node("Marker").scale = Vector2.ONE*1.2/world_scale
 			view.get_node("Halo").scale = Vector2.ONE/world_scale
@@ -135,6 +146,16 @@ func zoom_at(factor: float, pointer = null) -> void:
 	center = position_before-(pivot-frame_rect().get_center())/world_scale
 	reframe()
 
+func landmark_at(point: Vector2) -> String:
+	if state.ended or not frame_rect().has_point(point):
+		return ""
+	var view = views[state.current]
+	var where = (point-origin)/world_scale
+	for id in vision.full:
+		if views[id].z_index > view.z_index and views[id].contains_point(where-views[id].position):
+			return ""
+	return view.relief.landmark_at(where-view.position)
+
 func _gui_input(event: InputEvent) -> void:
 	if state.is_empty():
 		return
@@ -150,6 +171,11 @@ func _gui_input(event: InputEvent) -> void:
 			elif event.button_index == held_button:
 				held_button = 0
 				if not dragging and event.button_index == MOUSE_BUTTON_LEFT:
+					var mark = landmark_at(event.position)
+					if not mark.is_empty():
+						landmark_selected.emit(mark)
+						accept_event()
+						return
 					var hit = ""
 					for id in vision.full:
 						var view = views[id]
@@ -159,6 +185,10 @@ func _gui_input(event: InputEvent) -> void:
 					if not hit.is_empty():
 						city_selected.emit(hit)
 			accept_event()
+	elif event is InputEventMouseMotion and held_button == 0:
+		var mark = landmark_at(event.position)
+		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if mark != "" else Control.CURSOR_MOVE
+		tooltip_text = {"altar":"誓约圣坛 · 查看守护与律法","barrier":"圣光基座 · 查看修复与备料"}.get(mark,"")
 	elif event is InputEventMouseMotion and held_button != 0:
 		if dragging or pressed_at.distance_to(event.position)>5:
 			dragging = true
@@ -171,7 +201,11 @@ func _gui_input(event: InputEvent) -> void:
 func update_world(s: Dictionary, selected: String, config: WorldConfig, animate: bool = true) -> void:
 	var previous = vision
 	var moved_home = not state.is_empty() and s.current != state.current
+	var old_state = state
 	state = s
+	var phase = WorldRules.phase(mini(60,s.turn+1))
+	$Ocean.material.set_shader_parameter("chaos",1.0 if s.ended else phase * 0.26)
+	$Ocean.material.set_shader_parameter("dusk",WorldRules.remaining(s) == 1)
 	vision = WorldVision.visibility(s,config.fog_enabled)
 	relations = WorldRules.connections(s)
 	if animation:
@@ -187,7 +221,16 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 		var view = views[c.id]
 		var level = WorldVision.level(vision,c.id)
 		view.configure(c,config.cities[i],i,c.id == s.current,c.id == selected)
-		view.apply_vision(level,WorldVision.details_allowed(s,c.id,config.fog_enabled))
+		var details = WorldVision.details_allowed(s,c.id,config.fog_enabled)
+		view.apply_vision(level,details)
+		view.relief.set_atmosphere(details,phase,s.ended)
+		if s.ended:
+			view.get_node("LabelRoot/Status").text = CityEconomy.outcome(c,true).title
+			view.get_node("LabelRoot/Status").modulate = Color("ffe391") if c.barrier >= 6 else Color("d8bae8")
+		if details and not old_state.is_empty():
+			var prior = WorldRules.city(old_state,c.id)
+			if not prior.is_empty() and (c.barrier > prior.barrier or (c.oath != null and c.oath != prior.oath)):
+				view.relief.celebrate()
 		var destination = Relief.project(Vector2(c.x,c.y))
 		if animate and not previous.is_empty() and previous.full.has(c.id) and level == "full" and view.position != destination:
 			if not animation:
@@ -200,7 +243,7 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 		child.hide()
 		child.queue_free()
 	for pair in relations:
-		if not WorldVision.pair_visible(s,vision,pair) or not vision.full.has(pair.a) or not vision.full.has(pair.b):
+		if s.ended or not WorldVision.pair_visible(s,vision,pair) or not vision.full.has(pair.a) or not vision.full.has(pair.b):
 			continue
 		for polygon in pair.overlaps:
 			var region = Polygon2D.new()
@@ -230,7 +273,7 @@ func _draw() -> void:
 	if state.is_empty():
 		return
 	for pair in relations:
-		if pair.type == "隔绝" or not WorldVision.pair_visible(state,vision,pair):
+		if state.ended or pair.type == "隔绝" or not WorldVision.pair_visible(state,vision,pair):
 			continue
 		var a: Vector2 = views[pair.a].position * world_scale + origin
 		var b: Vector2 = views[pair.b].position * world_scale + origin
@@ -239,7 +282,7 @@ func _draw() -> void:
 	for id in vision.full + vision.centers:
 		var view = views[id]
 		var point: Vector2 = view.position*world_scale+origin
-		if vision.global:
+		if vision.global and not state.ended:
 			var c = WorldRules.city(state,id)
 			var start = origin+Relief.project(Vector2(c.origin.x,c.origin.y))*world_scale
 			draw_dashed_line(start,point,Color("f2e5bc77"),1.0,4.0)

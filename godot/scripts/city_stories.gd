@@ -212,6 +212,28 @@ static func dispatch(config: WorldConfig, before: Dictionary, after: Dictionary)
 		if delta != 0:
 			changes.append("%s%+d" % [CityEconomy.RESOURCE_NAMES[key],delta])
 	note.net = "    ".join(changes) if not changes.is_empty() else "各项收支相抵"
+	note.signs = []
+	if old.barrier < 6 and c.barrier >= 6:
+		note.signs.append("六座基座连成了光幕。从今往后，混沌再也伤不了这片土地。")
+	elif c.barrier > old.barrier:
+		note.signs.append("圣光基座亮起了%d座，还差%d座。" % [c.barrier,6-c.barrier])
+	if after.get("erosion",{}).has(c.id):
+		var loss = after.erosion[c.id]
+		note.signs.append("混沌越过了岸边，生态−%d（守护前）。" % loss if loss else "混沌已经侵入，岸边的草木尽数枯萎。")
+	if old.oath != null:
+		var active = WorldRules.oath_active(old)
+		var key = old.oath.type
+		if active:
+			var parts: Array[String] = []
+			if after.protectedAmount > 0:
+				parts.append("守住了%d点%s" % [after.protectedAmount,WorldRules.METRICS[key]])
+			if after.maintenance > 0:
+				parts.append("消耗1点" + WorldRules.METRICS[WorldRules.oath_fee(key)])
+			if not parts.is_empty():
+				note.signs.append("誓火" + "，".join(parts) + "。")
+		if active != WorldRules.oath_active(c):
+			var condition = old.oath.condition
+			note.signs.append("誓火暂熄，%s恢复至%d即可重燃。" % [WorldRules.METRICS[condition.metric],condition.min] if active else "誓火重新燃起，下轮起恢复守护。")
 	if after.current != order.city:
 		var next = WorldRules.city(after,after.current)
 		note.destination = next.name
@@ -220,10 +242,15 @@ static func dispatch(config: WorldConfig, before: Dictionary, after: Dictionary)
 
 static func fate(c: Dictionary, outcome: String) -> String:
 	var local = port(c)
-	match outcome:
-		"共誓": return "%s的守夜簿上签满了名字。粮仓有余，城民愿意一道守住这片光。" % local.place
-		"孤光": return "%s已在屏障的光里，守夜的长凳却还空着几席。" % local.place
-		_: return "屏障没能合拢。入夜前，我们把孩子们安顿在%s。" % local.haven
+	if outcome == "已衰败":
+		return "%s最后的灯火熄灭了，混沌已经漫过%s。" % [local.place,local.haven]
+	if outcome == "待修复":
+		return "我们在%s守着基座。还差%d座，等你再次靠岸。" % [local.place,6-c.barrier]
+	var line = "%s的灯还亮着，混沌停在了光幕外。" % local.place
+	line += "我们正分着剩下的口粮。" if c.food < 20 else "仓里还有余粮。"
+	line += "街坊仍有争执。" if c.peace < 35 else "守夜的人轮流换班。"
+	line += "商铺大都关了门。" if c.trade < 20 else "小贩们又支起了摊。"
+	return line + ("岸边林地还要补种。" if c.ecology < 30 else "林子里又有了鸟声。")
 
 static func history_line(entry: Dictionary, notes: Dictionary) -> String:
 	var note = notes.get(entry.turn,{})

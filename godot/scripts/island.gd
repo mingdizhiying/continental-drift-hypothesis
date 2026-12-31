@@ -10,16 +10,164 @@ var shield: bool
 var chosen: bool
 var current: bool
 var art_seed: int
+var details = true
+var damage = 0.0
+var progress = 0
+var altar = Vector2.ZERO
+var altar_site = -1
+var flame = 0
+var bases: Array[Vector2] = []
+var ripple = 0.0
+var pulse: Tween
+var coast: Array[Vector2] = []
+
+func set_atmosphere(visible_details: bool, stage: int, ended: bool) -> void:
+	details = visible_details
+	damage = (1.0 if ended else stage * 0.23) if details and not shield else 0.0
+	if not details or damage == 1.0:
+		lit = false
+		shield = false
+		progress = 0
+		flame = 0
+	queue_redraw()
+
+func celebrate() -> void:
+	if pulse:
+		pulse.kill()
+	ripple = 1.0
+	pulse = create_tween()
+	pulse.tween_method(func(v): ripple = v; queue_redraw(),1.0,0.0,1.2)
+
+func landmark_at(point: Vector2) -> String:
+	if not current or not details:
+		return ""
+	if point.distance_to(altar-Vector2(0,7)) <= 10:
+		return "altar"
+	for base in bases:
+		if point.distance_to(base-Vector2(0,5)) <= 8:
+			return "barrier"
+	return ""
+
+func place_landmarks() -> void:
+	# Follow the actual shoreline. Sorting by polar angle would cross the
+	# indentations of L and S islands when they rotate.
+	coast.clear()
+	bases.clear()
+	var vertex: Vector2 = edges[0][0]
+	for i in edges.size():
+		coast.append(vertex)
+		for edge in edges:
+			if edge[0] == vertex:
+				vertex = edge[1]
+				break
+	for j in 6:
+		var t = (j+0.5)*coast.size()/6.0
+		var i = floori(t)
+		bases.append(coast[i].lerp(coast[(i+1)%coast.size()],t-i).lerp(Vector2.ZERO,0.04))
+	# Choose the site once, then rotate it with its original tile.
+	var best = -INF
+	var sites: Array[Vector2] = []
+	var best_index = 0
+	for tile in tiles:
+		for sign_x in [-1,1]:
+			for sign_y in [-1,1]:
+				var p: Vector2 = (tile[0]+tile[2])*0.5 + (tile[1]-tile[0])*0.23*sign_x + (tile[3]-tile[0])*0.23*sign_y
+				sites.append(p)
+				var score = -absf(p.length()-24) + p.y * 0.38 + absf(p.x)*0.22
+				if score > best:
+					best = score
+					best_index = sites.size()-1
+	if altar_site < 0:
+		altar_site = best_index
+	altar = sites[altar_site]
+
+func shrine() -> void:
+	var p = altar
+	oval(p,10,4,Color("42362b66"))
+	oval(p-Vector2(0,1),8,3.6,Color("635248"))
+	oval(p-Vector2(0,2),7.8,3.3,Color("eed9a5"))
+	oval(p-Vector2(0,3),5.8,2.7,Color("57444b"))
+	for side in [-1,1]:
+		var foot = p + Vector2(side*4,-3)
+		draw_line(foot,foot+Vector2(side,-8),Color("80664c"),2.7,true)
+		draw_line(foot,foot+Vector2(side,-8),Color("ffe0a4"),1.2,true)
+	var top = p-Vector2(0,10)
+	var tint = [Color("a2ecf6"), Color("ffa737"), Color("a28eac")][flame]
+	if flame != 2:
+		for radius in [10,7,5]:
+			draw_circle(top,radius,Color(tint,0.14))
+	poly([top+Vector2(0,-6),top+Vector2(3,0),top+Vector2(0,4),top+Vector2(-3,0)],tint)
+	draw_line(top-Vector2(0,3),top+Vector2(0,2),Color("fff6cd"),1.1)
+	if ripple > 0.0:
+		draw_arc(p,6+32*(1-ripple),0,TAU,48,Color(tint,ripple),0.9,true)
+
+func ward() -> void:
+	var gold = Color("ffe797")
+	if shield:
+		var outline = Geometry2D.convex_hull(PackedVector2Array(coast))
+		var roof = PackedVector2Array()
+		for p in outline:
+			roof.append(p*1.06 + Vector2(0,-8))
+			roof.append(p*0.78 + Vector2(0,-32))
+			roof.append(p*0.39 + Vector2(0,-51))
+		var dome = Geometry2D.convex_hull(roof)
+		# Round the ward while keeping its silhouette tied to the coast.
+		for pass_index in 3:
+			var smooth = PackedVector2Array()
+			for j in dome.size()-1:
+				smooth.append(dome[j].lerp(dome[j+1],0.12))
+				smooth.append(dome[j].lerp(dome[j+1],0.88))
+			smooth.append(smooth[0])
+			dome = smooth
+		draw_colored_polygon(dome,Color("fff7ad27"))
+		draw_polyline(dome,Color("ffe68e54"),3,true)
+		draw_polyline(dome,Color("ffefc4"),0.8,true)
+		for base in bases:
+			var curve = PackedVector2Array()
+			for j in 17:
+				var t = j/16.0
+				curve.append(base*cos(t*PI/2)-Vector2(0,11+40*sin(t*PI/2)))
+			draw_polyline(curve,Color("fff6ba66"),0.58,true)
+	if progress >= 2:
+		for i in (6 if shield else progress-1):
+			var a = bases[i]-Vector2(0,11)
+			var b = bases[(i+1)%6]-Vector2(0,11)
+			var arc = PackedVector2Array()
+			for j in 16:
+				var t = j/15.0
+				arc.append(a.lerp(b,t)-Vector2(0,sin(t*PI)*6))
+			draw_polyline(arc,Color("ffdb6640"),2.8,true)
+			draw_polyline(arc,gold,0.75,true)
+	for i in 6:
+		var p = bases[i]
+		var active = i < progress
+		oval(p,5,2.4,Color("433c3a"))
+		oval(p-Vector2(0,1),4.8,2,Color("dac291"))
+		var top = p-Vector2(0,11 if active else 6)
+		poly([p+Vector2(-3,-1),top+Vector2(-2,0),top+Vector2(2,-1),p+Vector2(3,-1),p+Vector2(0,0)],Color("765f51"))
+		poly([p+Vector2(-3,-1),top+Vector2(-2,0),top,p],Color("ffdf83") if active else Color("a59480"))
+		draw_line(top-Vector2(2,0),top+Vector2(2,0),gold if active else Color("f0d4ac"),1.6)
+		if active or progress == 5:
+			for r in [10,7,4]:
+				draw_circle(top,r,Color("ffce4e36"))
+			draw_circle(top,2.1,Color("fffee0") if active else Color("d78953"))
+			if ripple > 0 and active:
+				draw_line(top,top-Vector2(0,25*ripple),Color(gold,ripple),2.0,true)
+
 
 static func project(p: Vector2) -> Vector2:
 	return Vector2(p.x-p.y, (p.x+p.y)*0.58) * 0.70710678
 
 func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: bool) -> void:
+	if tiles.is_empty() or art_seed != hash(c.id + c.territory.shape):
+		altar_site = -1
 	tiles = polys
 	index = city_index % GRASS.size()
 	art_seed = hash(c.id + c.territory.shape)
 	lit = c.get("beacon") != null
 	shield = c.barrier >= 6
+	progress = c.barrier
+	flame = 0 if c.oath == null else (1 if WorldRules.oath_active(c) else 2)
 	current = home
 	chosen = focus
 	edges.clear()
@@ -34,6 +182,7 @@ func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: 
 					break
 			if not shared:
 				edges.append([a,b])
+	place_landmarks()
 	queue_redraw()
 
 func poly(points: Array, color: Color) -> void:
@@ -114,7 +263,7 @@ func _draw() -> void:
 			draw_line(v+down,w+down,Color("423e40"),1.1)
 		draw_line(a,b,Color("e2b875"),3.6,true)
 	rng.seed = art_seed
-	var ground = Color(GRASS[index])
+	var ground = Color(GRASS[index]).lerp(Color("56405b"),damage)
 	var props: Array = []
 	var villages: Array[Vector2] = []
 	for tile in tiles:
@@ -134,7 +283,7 @@ func _draw() -> void:
 		for j in 16:
 			var point: Vector2 = mid+u*rng.randf_range(-0.43,0.43)+v*rng.randf_range(-0.43,0.43)
 			var scale_prop = rng.randf_range(6.0,14.0)
-			if (point*Vector2(1,1.72)).length() < 17 or (point-mid).length()<9:
+			if (point*Vector2(1,1.72)).length() < 17 or (point-mid).length()<9 or point.distance_to(altar)<10:
 				continue
 			props.append([point, "pine" if j%5 else "stone",scale_prop])
 		if mid.length()>12:
@@ -153,18 +302,34 @@ func _draw() -> void:
 	props.sort_custom(func(a,b): return a[0].y < b[0].y)
 	for item in props:
 		match item[1]:
-			"pine": pine(item[0],item[2],Color("398451") if index != 0 else Color("567739"))
+			"pine":
+				if damage > 0.4 and rng.randf() < damage*0.75:
+					var p: Vector2 = item[0]
+					draw_line(p,p-Vector2(0,8),Color("5d4045"),1.4)
+					draw_line(p-Vector2(0,3),p-Vector2(3,6),Color("5d4045"),1.0)
+					draw_line(p-Vector2(0,5),p+Vector2(2,-7),Color("5d4045"),1.0)
+				else:
+					pine(item[0],item[2],(Color("398451") if index != 0 else Color("567739")).lerp(Color("493650"),damage))
 			"stone": rock(item[0],item[2]*0.46)
-			"house": cottage(item[0],item[2],Color(ROOF[index]))
+			"house":
+				if damage >= 0.65 and rng.randf() < damage * 0.55:
+					rock(item[0],6)
+					rock(item[0]+Vector2(4,1),3)
+				else:
+					cottage(item[0],item[2],Color(ROOF[index]).lerp(Color("514355"),damage))
 			"town":
-				if lit:
+				if damage >= 1.0:
+					rock(Vector2.ZERO,12)
+					rock(Vector2(6,0),8)
+				elif lit:
 					tower()
 				else:
 					cottage(Vector2.ZERO,1.48,Color(ROOF[index]))
 					draw_line(Vector2(-4,-16),Vector2(-4,-29),Color("5d4533"),0.9)
 					poly([Vector2(-4,-29),Vector2(6,-27),Vector2(-4,-24)], Color("ffca51") if current else Color("f7efe1"))
-	if shield:
-		oval(Vector2.ZERO,72,42,Color("ffe18a27"))
-		draw_set_transform(Vector2.ZERO,0,Vector2(1,0.58))
-		draw_arc(Vector2.ZERO,72,0,TAU,96,Color("ffda8a"),1.6,true)
-		draw_set_transform(Vector2.ZERO)
+	if damage > 0:
+		for tile in tiles:
+			draw_colored_polygon(tile,Color(0.16,0.04,0.25,0.38*damage))
+	if details and damage < 1.0:
+		shrine()
+		ward()

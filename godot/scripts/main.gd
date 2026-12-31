@@ -1,5 +1,7 @@
 extends PanelContainer
 const Stories = preload("res://scripts/city_stories.gd")
+const Guidance = preload("res://scripts/guidance.gd")
+var guide_target = ""
 var letters: Dictionary = {}
 @export var config: WorldConfig
 ## -1 generates a new seed. Set an integer to replay the same initial territories.
@@ -27,18 +29,18 @@ func _ready() -> void:
 	var samples = {"anchor":"固定位置","food":"守护粮食","peace":"守护安定","trade":"守护繁荣","ecology":"守护生态"}
 	for key in samples:
 		var choice = Button.new()
-		choice.text = samples[key].trim_prefix("守护")
-		choice.tooltip_text = WorldRules.OATH_RULES[key][2]
+		choice.text = Guidance.NAMES[key] + "之誓"
+		choice.tooltip_text = WorldRules.OATH_TYPES[key] + " · " + WorldRules.OATH_RULES[key][2]
 		choice.pressed.connect(preview_choice.bind(samples[key]))
 		%Protections.add_child(choice)
 	for i in CityEconomy.LEGACY_LAWS.size():
 		var key = CityEconomy.LEGACY_LAWS.keys()[i]
 		var law = CityEconomy.LEGACY_LAWS[key]
-		%LegacyLaws.get_child(i).tooltip_text = law.detail + "与其他誓约共用唯一槽，需判定并确认。"
+		%LegacyLaws.get_child(i).tooltip_text = law.detail + "与其他誓约共用唯一槽，预览后确认。"
 		%LegacyLaws.get_child(i).pressed.connect(func():
 			%OathInput.text = law.text
 			clear_pending()
-			judge_oath())
+			judge_oath(true))
 	for c in config.cities:
 		var button = Button.new()
 		button.text = c.city_name
@@ -48,11 +50,22 @@ func _ready() -> void:
 		%CityTabs.add_child(button)
 		city_buttons[c.id] = button
 	%WorldMap.city_selected.connect(select_city)
+	%WorldMap.landmark_selected.connect(follow)
+	%Guide.pressed.connect(func(): follow(guide_target))
+	%BarrierStatus.pressed.connect(follow.bind("barrier"))
+	%Altar.pressed.connect(follow.bind("altar"))
 	%ReturnCity.pressed.connect(func(): select_city(state.current))
 	%FocusCity.pressed.connect(func():
 		select_city(state.current)
 		%WorldMap.focus_home())
 	%Overview.pressed.connect(func(): %WorldMap.overview())
+	%Tour.pressed.connect(func():
+		if not state.ended:
+			return
+		var route = tour_route()
+		var id = route[(route.find(selected)+1)%route.size()]
+		select_city(id)
+		%WorldMap.zoom_city(id))
 	%ZoomIn.pressed.connect(func(): %WorldMap.zoom_at(1.22))
 	%ZoomOut.pressed.connect(func(): %WorldMap.zoom_at(1.0/1.22))
 	%WorldMap.frame_area = $Margin/Layout/Body/MapColumn/MapPanel/MapLayout/SeaSpace
@@ -99,7 +112,7 @@ func preview_choice(wording: String) -> void:
 		return
 	var example = Stories.port(WorldRules.city(state,state.current)).vow
 	%OathInput.text = example if WorldRules.parse_oath(example).get("type") == WorldRules.parse_oath(wording).get("type") else wording
-	judge_oath()
+	judge_oath(true)
 
 func clear_pending() -> void:
 	pending = {}
@@ -118,7 +131,9 @@ func reset_world() -> void:
 	%HistoryToggle.text = "使者航记  ▸"
 	%History.hide()
 	%Tabs.current_tab = 0
-	%Footer.text = "右侧料理本城事务。每六轮启航一次，誓约留在原城。"
+	for tab in %Tabs.get_children():
+		tab.scroll_vertical = 0
+	%Footer.text = "六十次潮汐之后，混沌将吞没未受庇护的城市。每城驻守六轮，点亮六座基座即可守住一城。"
 	selected = state.current
 	clear_pending()
 	%OathInput.text = ""
@@ -136,15 +151,141 @@ func select_city(id: String) -> void:
 	render(false)
 	%WorldMap.locate(id)
 
+func follow(target: String) -> void:
+	if busy or state.ended or %EchoDialog.visible:
+		return
+	var home = WorldRules.city(state,state.current)
+	if selected != home.id:
+		select_city(home.id)
+	if target == "altar":
+		%Tabs.current_tab = 1
+		%Tabs.get_child(1).scroll_vertical = 0
+		%Protections.get_child(0).grab_focus()
+		%Footer.text = "圣坛只容得下一条誓言。选一条预览，或写下自己的誓词。离任后仍会保留。"
+		return
+	if target == "diplomacy":
+		%Tabs.current_tab = 2
+		%DiplomacyTarget.grab_focus()
+		return
+	if target == "barrier":
+		var plan = Guidance.repair(rules,home)
+		%Advice.text = plan[0]
+		set_guide(home,plan[1])
+		target = plan[1]
+		if target == "altar":
+			follow("altar")
+			return
+	%Tabs.current_tab = 0
+	for card in %Actions.get_children():
+		if card.get_meta("action_id") == target and not card.disabled:
+			card.grab_focus()
+			%Tabs.get_child(0).ensure_control_visible.call_deferred(card)
+			%Footer.text = "已定位到「%s」。点击行动卡才会消耗 1 行动力。" % card.get_node("Margin/Content/Title").text
+			return
+
+func set_guide(c: Dictionary, target: String) -> void:
+	guide_target = target
+	%Guide.visible = not target.is_empty()
+	%Guide.disabled = busy or state.ended
+	if not target.is_empty():
+		var label = {"altar":"前往圣坛","diplomacy":"前往议和"}.get(target,"")
+		if label.is_empty():
+			label = Stories.action(c,rules.action_spec(c,target)).name
+		%Guide.text = label + "  ›"
+		%Guide.tooltip_text = "定位到相应选项，不消耗行动力。"
+
+func render_mission(c: Dictionary) -> void:
+	var left = WorldRules.remaining(state)
+	var turn = mini(60, state.turn + 1)
+	var phase = WorldRules.phase(turn)
+	%Clock.text = "第 %02d 轮  ·  %s  ·  余 %d 轮" % [turn,WorldRules.PHASES[phase],60-state.turn] if not state.ended else "第 60 轮  ·  终潮已至"
+	%Clock.tooltip_text = "第60轮结算，混沌将吞没没有完整屏障的城市。"
+	var count = WorldRules.sheltered(state)
+	%Current.text = "已守护  %d / %d 城   " % [count,state.cities.size()] + "◆".repeat(count) + "◇".repeat(state.cities.size()-count)
+	%Current.modulate = Color("ffda89")
+	%Current.tooltip_text = "零城为长夜，部分城市为孤光，全部城市为共誓。"
+	%Tenure.text = "行动力  " + "◆".repeat(left) + "◇".repeat(6-left) + "   %d/6" % left
+	%Tenure.modulate = Color("ffab78") if left == 1 else Color("9be4d4")
+	%Tenure.tooltip_text = "一次行动推进一轮，每六轮迁城。点灯、立誓和查看不耗行动力。"
+	if left == 1:
+		%Next.text = "最后一次行动后迎来终潮" if turn == 60 else "最后一次行动后启航"
+	if state.ended:
+		%Next.text = "航程结束"
+	var status = "已庇护" if c.barrier >= 6 else ("已衰败" if state.ended else "还差%d座" % (6-c.barrier))
+	%BarrierStatus.text = "屏障  %d/6  ·  %s  ›" % [c.barrier,status]
+	%BarrierStatus.tooltip_text = "六座基座全部点亮才能抵御混沌。离任时保留进度。点击定位修复或备料。"
+	%BarrierStatus.disabled = state.ended or busy
+	%Altar.visible = not state.ended
+	%BarrierStatus.visible = not state.ended
+	%Tabs.visible = not state.ended
+	%CityRole.text = "第%d次驻守  ·  %s" % [c.visits,Stories.port(c).writer]
+	%Altar.text = "圣坛 · 立誓不耗行动力  ›" if c.oath == null else "%s之誓 · %s  ›" % [Guidance.NAMES[c.oath.type],"生效" if WorldRules.oath_active(c) else "休眠"]
+	%Altar.disabled = state.ended or busy
+	%Altar.tooltip_text = "每城一条，离任保留。立誓与替换不耗行动力。" if c.oath == null else Guidance.describe(c,c.oath)
+	%Counsel.visible = not state.ended
+	if not state.ended:
+		var advice = Guidance.advice(rules,state,c)
+		%Advice.text = "「%s」" % advice[0]
+		set_guide(c,advice[1])
+	var warning = "完整屏障可抵御混沌，仍需应对争夺与日常消耗。"
+	if c.barrier < 6:
+		warning = "混沌将在第 16 轮开始侵蚀无屏障的土地。"
+		if phase > 0:
+			var due = turn
+			while due <= 60 and not WorldRules.erosion_due(due):
+				due += 1
+			warning = "混沌侵蚀  ·  第 %d 轮生态−%d，屏障合拢可抵御。" % [due,config.erosion_loss]
+	if config.erosion_loss == 0 and not state.ended:
+		warning = "侵蚀损耗已关闭。终潮仍会吞没没有完整屏障的城市。"
+	if state.ended:
+		warning = "终潮已过  ·  %d 城获救，%d 城衰败" % [count,state.cities.size()-count]
+	%Stock.text = warning
+	%Stock.modulate = Color("e4c4fc") if phase > 0 and c.barrier < 6 else Color.WHITE
+
+func tour_route() -> Array:
+	var route = state.visited.duplicate()
+	for c in state.cities:
+		if not route.has(c.id):
+			route.append(c.id)
+	return route
+
+func render_review(c: Dictionary) -> void:
+	var fate = CityEconomy.outcome(c,true)
+	var local = Stories.port(c)
+	var route = tour_route()
+	var index = route.find(c.id)
+	var next = WorldRules.city(state,route[(index+1)%route.size()])
+	%Tour.text = "回访下一城  ·  " + next.name + "  ›"
+	%CityRole.text = "终潮巡览  ·  %d / %d" % [index+1,route.size()]
+	%CityDescription.text = "屏障  %d / 6   ·   %s   ·   驻守 %d 次" % [c.barrier,fate.title,c.visits]
+	var text = "[color=#%s][font_size=18]%s的最后一封信[/font_size][/color]\n\n" % [local.color,local.writer]
+	if c.visits > 0:
+		text += Stories.fate(c,fate.title)
+	else:
+		text = "[color=#e5c48b]未曾靠岸[/color]\n\n" + fate.text
+	text += "\n\n[color=#e5c48b]留下的誓言[/color]\n"
+	text += ("「%s」" % escape_bb(c.oath.text)) if c.oath != null else "圣坛上没有刻字。"
+	text += "\n\n[color=#e5c48b]航程记录[/color]\n"
+	if c.beacon != null:
+		text += "第 %d 轮点亮%s。\n" % [c.beacon.litAt+1,local.tower]
+	for result in c.barrierResults:
+		text += "第 %d 轮    屏障 %d/6    粮食 %d    安定 %d\n" % [result.turn,result.barrier,result.food,result.peace]
+	if c.barrierResults.is_empty():
+		text += "航记里只留下了这座岛的名字。"
+	%LocalHistory.text = text
+	%LocalHistory.scroll_to_line(0)
+
 func render(animate: bool = false) -> void:
 	var vision = WorldVision.visibility(state, config.fog_enabled)
 	%CityTabs.visible = vision.full.size() + vision.centers.size() > 1
 	if WorldVision.level(vision, selected) != "full":
 		selected = state.current
-	var c = WorldRules.city(state, state.current)
+	var c = WorldRules.city(state, selected if state.ended else state.current)
 	var local = Stories.port(c)
 	var can_act: bool = not busy and not state.ended
-	%Report.visible = selected != state.current
+	%Review.visible = state.ended
+	%Legend.text = "点选城市查看最后一封信  ·  全景返回群岛  ·  右侧可按初访顺序回顾" if state.ended else "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       红色争夺  ·  金色休战  ·  蓝线贸易"
+	%Report.visible = not state.ended and selected != state.current
 	%ReportText.text = ""
 	if %Report.visible:
 		var other = WorldRules.city(state,selected)
@@ -166,17 +307,14 @@ func render(animate: bool = false) -> void:
 			report += "\n商船正往返于%s和%s之间。" % [c.name,other.name]
 		%ReportText.text = report
 		%ReturnCity.text = "回到" + c.name
-	%Stock.text = "%s   ·   %s" % [c.name, "未立誓" if c.oath == null else WorldRules.OATH_TYPES[c.oath.type] + (" · 生效" if WorldRules.oath_active(c) else " · 休眠")]
-	%Clock.text = "世界时间  %02d / 60" % state.turn
-	%Current.text = "当前治理  " + c.name
-	%Tenure.text = "任期  已结束" if state.ended else "剩余任期  %d 轮" % (6 - int(state.turn) % 6)
 	%Next.text = "世界已结算" if state.ended else "最近下一站  " + WorldRules.nearest(state).name
 	if config.fog_enabled and not vision.global and not state.ended:
-		%Next.text = "下一站  迁城时揭晓"
+		%Next.text = "六轮一任  ·  下一站启航时揭晓"
 	%CityName.text = c.name
 	%CityName.add_theme_color_override("font_color",Color(local.color))
-	%CityRole.text = "第%d次驻守  ·  %s" % [c.visits,local.writer]
 	%CityDescription.text = local.arrival if c.visits == 1 else local.get("return")
+	if c.visits > 1 and c.beacon == null and c.barrier >= 6:
+		%CityDescription.text = "又见面了。点灯能固定这座岛，或许能让下一次航程改道。"
 	%CityDescription.tooltip_text = "%s · %s · 中心 (%d, %d)" % [local.place,c.lore,round(c.x),round(c.y)]
 	%OathHeading.text = local.place + " · 留给" + c.name + "的誓言"
 	%OathInput.placeholder_text = local.vow
@@ -184,6 +322,8 @@ func render(animate: bool = false) -> void:
 	%FogStatus.text = "迷雾：仅本城与接壤领土；贸易城市只可见中心点。"
 	if vision.global:
 		%FogStatus.text = "灯塔照耀：本轮全图可见，下一次成功行动后恢复迷雾。" if config.fog_enabled else "海雾已散，六城尽在眼前。"
+	if state.ended:
+		%FogStatus.text = "航程结束，六城全图已展开。点选各城查看最后的情形。"
 	render_diplomacy(c, can_act)
 	var metric_nodes = {"food": %Food, "peace": %Peace, "trade": %Trade, "ecology": %Ecology}
 	for key in metric_nodes:
@@ -192,19 +332,18 @@ func render(animate: bool = false) -> void:
 	for button in %Actions.get_children():
 		var spec = rules.action_spec(c, button.get_meta("action_id"))
 		var blocked = CityEconomy.block(c, spec)
+		spec.progress = c.barrier
 		button.configure(Stories.action(c,spec), blocked, can_act)
 	for button in %LegacyLaws.get_children() + %Protections.get_children():
 		button.disabled = not can_act
-	var outcome = CityEconomy.outcome(c)
-	%BarrierStatus.text = "圣光屏障 %d / 6 · %s" % [c.barrier, outcome.title if c.barrier >= 6 else "尚未展开"]
-	if not c.barrierResults.is_empty():
-		%BarrierStatus.text += "\n第%d轮任期结果：%s" % [c.barrierResults[-1].turn, c.barrierResults[-1].title]
+	render_mission(c)
 	var beacon_blocked = rules.beacon_block(state)
 	var lit = c.get("beacon") != null
 	%BeaconButton.disabled = not can_act or not beacon_blocked.is_empty()
-	%BeaconButton.text = local.tower + " · 长明" if lit else "点亮" + local.tower + "  ·  不耗回合"
-	%BeaconCost.text = "岛岸与朝向已永久固定。" if lit else "%s  ·  永久固定位置与朝向，照亮全图一轮" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "免费")
-	if not lit and not beacon_blocked.is_empty():
+	%BeaconButton.text = local.tower + " · 长明" if lit else "点亮" + local.tower + "  ·  不耗行动力"
+	%BeaconButton.tooltip_text = "点亮后永久固定中心与朝向，可能改变后续航线。只能驱散迷雾，无法抵挡混沌。"
+	%BeaconCost.text = "岛岸与朝向已永久固定。" if lit else "%s  ·  永久固定岛屿，照亮全图一轮" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "免费")
+	if not state.ended and not lit and not beacon_blocked.is_empty():
 		%BeaconCost.text += "\n" + beacon_blocked
 	%JudgeButton.disabled = not can_act
 	%ConfirmButton.disabled = not can_act
@@ -220,7 +359,7 @@ func render(animate: bool = false) -> void:
 		city_buttons[id].disabled = busy or level != "full"
 		city_buttons[id].tooltip_text = "只可见贸易城市中心" if level == "center" else "查看可见领土"
 	if c.oath != null:
-		%OathState.text = "「%s」\n%s · %s" % [c.oath.text, "生效" if WorldRules.oath_active(c) else "休眠", c.oath.explanation]
+		%OathState.text = "「%s」\n%s" % [c.oath.text, Guidance.describe(c,c.oath)]
 	else:
 		%OathState.text = "%s还在等你的誓词。每座城只能留下一条，离任后依然保留。" % local.writer
 	%OpenEchoButton.disabled = busy or state.turn == 0
@@ -235,7 +374,8 @@ func render(animate: bool = false) -> void:
 	%EndingButton.visible = state.ended
 	%EndingPanel.visible = state.ended and ending_revealed
 	if state.ended:
-		%EndingHeading.text = "群岛终章 · %s · %s" % [state.ending.source, state.ending.title]
+		render_review(c)
+		%EndingHeading.text = "群岛终章  ·  " + state.ending.title + ("    〔附 AI 航记〕" if state.ending.has("commentary") else "    〔本地模拟〕")
 		%EndingSummary.text = state.ending.text
 		var summaries: Array[String] = []
 		for entry in state.ending.get("barriers", []):
@@ -255,7 +395,7 @@ func light_beacon() -> void:
 	%Footer.text = Stories.port(WorldRules.city(state,state.current)).beacon
 	render()
 
-func judge_oath() -> void:
+func judge_oath(preset: bool = false) -> void:
 	if busy or state.ended or %EchoDialog.visible:
 		return
 	clear_pending()
@@ -266,7 +406,7 @@ func judge_oath() -> void:
 	busy = true
 	render()
 	var result: Dictionary
-	if %AIEnabled.button_pressed:
+	if %AIEnabled.button_pressed and not preset:
 		%AIStatus.text = "正在请求 AI 判定誓约……"
 		var data: Dictionary = await %AIClient.request("oath", {"state": state, "text": raw})
 		if data.get("accepted") is bool and not data.accepted:
@@ -295,7 +435,8 @@ func judge_oath() -> void:
 	else:
 		pending = result
 		var c = WorldRules.city(state, state.current)
-		%OathPreview.text = "%s · %s\n%s；当前%s条件。%s，不耗回合。" % [WorldRules.OATH_TYPES[result.type], result.source, result.explanation, "满足" if c[result.condition.metric] >= result.condition.min else "不满足", "将替换"+c.name+"原誓" if c.oath != null else "将为"+c.name+"立誓"]
+		%OathPreview.text = "%s\n%s · %s，离任保留。" % [Guidance.describe(c,result),result.source, "将替换"+c.name+"原誓" if c.oath != null else "将为"+c.name+"立誓"]
+		%Tabs.get_child(1).ensure_control_visible.call_deferred(%ConfirmButton)
 	busy = false
 	render()
 
@@ -308,6 +449,7 @@ func confirm_oath() -> void:
 		return
 	state = next
 	var local = Stories.port(WorldRules.city(state,state.current))
+	%Tabs.get_child(1).scroll_vertical = 0
 	%Footer.text = "%s　「%s」" % [local.writer,local.pledge]
 	clear_pending()
 	%OathInput.text = ""
@@ -339,12 +481,13 @@ func perform(action: String, target_id: String = "") -> void:
 			%AIStatus.text = "本轮真实 AI 已判定城市影响；每指标限制为 ±3。"
 		resolution_notes.append(%AIStatus.text)
 		if next.ended:
-			%AIStatus.text = "正在请求 AI 结局……"
+			%AIStatus.text = "正在请求 AI 终章航记……"
 			var ending: Dictionary = await %AIClient.request("ending", {"state": next})
 			if valid_ending(ending):
-				ending.source = "真实AI"
-				next.ending.merge(ending, true)
-				%AIStatus.text = "真实 AI 结局已生成；历史证据可导出核对。"
+				next.ending.source = "真实AI"
+				next.ending.commentary = ending.text
+				next.ending.aiEvidence = ending.evidence
+				%AIStatus.text = "真实 AI 航记已生成；历史证据可导出核对。"
 			else:
 				%AIStatus.text = "最终 AI 结算未生效：%s；显示本地历史结算。" % ending.get("error", "结局格式无效")
 			resolution_notes.append(%AIStatus.text)
@@ -374,6 +517,7 @@ func _after_echo_closed() -> void:
 	if state.ended:
 		ending_revealed = true
 		render()
+		%WorldMap.overview()
 		%EndingHeading.grab_focus()
 	elif state.turn > 0:
 		%OpenEchoButton.grab_focus()
@@ -451,10 +595,15 @@ func show_ending() -> void:
 	var text = "[color=#e2bd79][font_size=28]%s[/font_size][/color]\n%s\n\n%s\n\n[color=#e2bd79]六城留声[/color]\n" % [escape_bb(ending.title), escape_bb(ending.source), escape_bb(ending.text)]
 	for city in state.cities:
 		var local = Stories.port(city)
-		var fate = CityEconomy.outcome(city).title
+		var fate = CityEconomy.outcome(city,true).title
 		text += "\n[color=#%s]%s · %s[/color]　屏障 %d/6　安定 %d　粮食 %d\n" % [local.color,escape_bb(city.name),fate,city.barrier,city.peace,city.food]
 		text += "%s写道，%s\n" % [local.writer,Stories.fate(city,fate)] if city.visits > 0 else "使者的船从未在这里靠岸。\n"
 	text += "\n[color=#e2bd79]航记摘录[/color]\n"
+	if ending.has("commentary"):
+		text += "AI 补记\n" + escape_bb(ending.commentary) + "\n"
+		for claim in ending.aiEvidence:
+			text += escape_bb(claim) + "\n"
+		text += "\n本地记录\n"
 	for evidence in ending.evidence:
 		var excerpt = evidence
 		for turn in letters:
@@ -469,20 +618,21 @@ func show_ending() -> void:
 
 func show_rules() -> void:
 	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮按城市中心距离迁往最近的其他城市，允许返回旧城，第六十轮结算。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
+	text += "[color=#e2bd79]抵御混沌[/color]\n1–15轮初潮，16–30轮每三轮侵蚀一次，31–45轮每两轮一次，46–60轮每轮一次。每期首轮开始，未完成屏障的城市每次损失%d生态。生态誓约可以抑制损失，灯塔只能驱散迷雾。\n第60轮只看屏障达到6/6的城市数。无城获救为长夜，部分获救为孤光，全部获救为共誓。所有未受庇护的城市都将衰败。\n\n" % config.erosion_loss
 	var home = WorldRules.city(state,state.current)
 	text += "%s · 当前誓约下的收支\n" % escape_bb(home.name)
 	for action in config.actions:
 		var spec = Stories.action(home,rules.action_spec(home,action.id))
 		text += "%s（%s）　支付%s，获得%s。\n" % [escape_bb(spec.name),escape_bb(action.title),CityEconomy.describe(spec.cost,"−") if not spec.cost.is_empty() else "无",CityEconomy.describe(spec.gain,"+") if not spec.gain.is_empty() else "无直接收益"]
-	text += "\n所有行动先完整支付，资源不足、重复公开秘密或屏障已完成时不耗回合。每轮基础粮食消耗2。屏障6且安定≥60、粮食≥20为共誓，否则为孤光；未完成为长夜。每六轮记录结果，第六十轮汇总十次任期。禁火、禁谎、偿债与五种守护共用唯一誓约槽，按轮初条件生效。守护不返还主动支付的成本。\n"
-	text += "\n[color=#e2bd79]誓约火炬[/color]\n输入 → 判定条件 → 确认。每城只保留一条，替换与查看不推进时间；离任后保留。\n本地支持五种守护和三种旧城法则，每次只能选择一项。实行条件按轮初状态判断；数值保护以轮初值减主动支付成本为下限。位置誓约恢复时回到立誓坐标。\n"
+	text += "\n所有行动先完整支付，资源不足、重复公开秘密或屏障已完成时不耗回合。每轮基础粮食消耗2。每项治理和调停消耗1行动力，六次后迁城。已修好的基座永久保留。禁火、禁谎、偿债与五种守护共用唯一誓约槽，按轮初条件生效。守护不返还主动支付的成本。\n"
+	text += "\n[color=#e2bd79]誓约圣坛[/color]\n点预设可直接预览。也可写下誓词，查验后再确认。每城只保留一条，替换与查看不推进时间；离任后保留。\n本地支持五种守护和三种旧城法则，每次只能选择一项。实行条件按轮初状态判断；数值保护以轮初值减主动支付成本为下限。位置誓约恢复时回到立誓坐标。\n"
 	for key in WorldRules.OATH_RULES:
 		text += "%s：%s。\n" % [WorldRules.OATH_TYPES[key], WorldRules.OATH_RULES[key][2]]
 	text += "\n[color=#e2bd79]十种市民事件[/color]\n每轮在刚治理的城市触发一个；按以下顺序选择首个满足条件且未发生的事件。\n"
 	for e in config.events:
 		text += "%s：%s；%s。\n" % [escape_bb(e.title), escape_bb(e.condition), "可重复" if e.repeat else "每城最多一次"]
 	text += "\n[color=#e2bd79]领地关系、外交与 AI[/color]\n每格64单位，按旋转多边形的实际重叠面积和边界间距判断关系。重叠争夺双方粮食、安定和繁荣；未重叠且间距不超过一格时贸易，远离所有领地时隔绝。贸易每城每轮合计封顶4粮食、8繁荣。\n外交调停需8繁荣并推进一轮，选择当前重叠且未休战的其他城市；从本轮起休战三轮，双方不争夺、不贸易，与第三城互动照常。\n默认完整离线运行。真实 AI 需启动 tools/godot-proxy.mjs，密钥只保存在代理端；请求失败会明确回退。\n\n[color=#e2bd79]进度与导出[/color]\n导出 JSON 包含种子、领地形状/角度/角速度、外交协议、支付成本、任期结果、全部行动和逐轮快照。关闭或重开世界会清空进度，暂不支持读档。"
-	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾不会阻止世界继续演化或最近城市迁移。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留，不能重复付费点亮。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
+	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾不会阻止世界继续演化或最近城市迁移。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留。最近的城市会随漂移变化，适时点灯或立下不动之誓有助于改变航线，抵达更多岛屿，不能重复付费点亮。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
 	%RulesDialog.get_node("Content").text = "[color=#e2bd79]海图操作[/color]\n滚轮以指针为中心缩放，按住左键或中键拖动。点击岛屿或城名在海图上查看情报。右栏始终治理当前驻守的城市。全景仅展示当前可见的城市，定位本城可回到治理城市。\n\n" + text
 	var bounds = get_viewport_rect().size
 	%RulesDialog.popup_centered(Vector2i(minf(780, bounds.x - 48), minf(680, bounds.y - 48)))

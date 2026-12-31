@@ -199,7 +199,7 @@ func run() -> void:
 	game.get_node("%Tabs").current_tab = 0
 	for id in ["forge", "forest", "farm", "investigate", "forge", "investigate"]:
 		await action(id)
-	check(game.state.cities[0].barrier == 6 and game.state.cities[0].barrierResults[0].title == "共誓", "Debt route failed")
+	check(game.state.cities[0].barrier == 6 and game.state.cities[0].barrierResults[0].title == "已庇护", "Debt route failed")
 	await create_timer(0.4).timeout
 	await capture("debt-route")
 	game.select_city("ember")

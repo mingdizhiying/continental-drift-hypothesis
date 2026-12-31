@@ -25,6 +25,7 @@ await run(executable, ['--headless','--path','godot','--script','res://tests/tes
 await run(executable, ['--headless','--path','godot','--script','res://tests/test_fog_beacon.gd']);
 await run(executable, ['--headless','--path','godot','--script','res://tests/test_seascape.gd']);
 await run(executable, ['--headless','--path','godot','--script','res://tests/test_letters.gd']);
+await run(executable, ['--headless','--path','godot','--script','res://tests/test_mission.gd']);
 const server = http.createServer(async (req,res) => {
   let raw = ''; for await (const chunk of req) raw += chunk;
   const input = JSON.parse(raw);

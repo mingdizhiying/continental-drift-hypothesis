@@ -74,6 +74,7 @@ func run() -> void:
 		await game.perform("observe")
 		check(game.state.turn == 60 and game.state.ended, "Proxy ending blocked completion")
 		check(game.state.ending.source == ("真实AI" if route == "accept" else "本地模拟"), route + ": wrong ending source")
+		check(game.state.ending.title == "长夜" and game.state.ending.sheltered == 0, "AI replaced world outcome")
 		check(game.state.ending.barriers.size() == 6, "AI replaced local barrier evidence")
 		await close_echo()
 	if failures.is_empty():

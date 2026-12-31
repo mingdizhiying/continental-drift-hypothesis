@@ -4,7 +4,7 @@ extends RefCounted
 ## Selection never changes the observing city; only governance migration does.
 
 static func full_view(s: Dictionary, enabled: bool = true) -> bool:
-	return not enabled or s.get("fullVisionTurn", -1) == s.turn
+	return s.ended or not enabled or s.get("fullVisionTurn", -1) == s.turn
 
 static func visibility(s: Dictionary, enabled: bool = true) -> Dictionary:
 	var result = {"global": full_view(s, enabled), "full": [], "centers": []}
@@ -68,7 +68,7 @@ static func history_for_player(s: Dictionary, enabled: bool = true) -> Array:
 				# No continuously precise boundary distances into concealed territory.
 				safe.text = str(entry.text).split("；")[0] + "。"
 				entries.append(safe)
-		elif entry.kind == "AI影响" and entry.get("city") == actor_id:
+		elif entry.kind in ["AI影响", "混沌侵蚀"] and entry.get("city") == actor_id:
 			entries.append(entry)
 	return entries
 

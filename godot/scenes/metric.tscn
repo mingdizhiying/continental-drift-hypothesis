@@ -1,7 +1,7 @@
 [gd_scene format=3]
 
 [node name="Metric" type="VBoxContainer"]
-custom_minimum_size = Vector2(160, 42)
+custom_minimum_size = Vector2(160, 34)
 theme_override_constants/separation = 5
 
 [node name="Title" type="Label" parent="."]

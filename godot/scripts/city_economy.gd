@@ -61,12 +61,12 @@ static func apply(c: Dictionary, action_spec: Dictionary) -> Dictionary:
 			changes.append("%s %s%d" % [RESOURCE_NAMES[key], "+" if c[key] > before[key] else "", c[key] - before[key]])
 	return {"cost": action_spec.cost.duplicate(), "text": "%s（%s）" % [action_spec.name, "，".join(changes) if not changes.is_empty() else "无直接收益，仍承担世界消耗"]}
 
-static func outcome(c: Dictionary) -> Dictionary:
-	if c.barrier < 6:
-		return {"title": "长夜", "text": "圣光屏障未能成形，居民退往林地，等待下一任使者。"}
-	if c.peace >= 60 and c.food >= 20:
-		return {"title": "共誓", "text": "圣光屏障展开，安定与粮食支撑城民共同承担守护的代价。"}
-	return {"title": "孤光", "text": "圣光屏障已展开，但安定或口粮不足，庇护之下仍有人承受代价。"}
+static func outcome(c: Dictionary, final: bool = false) -> Dictionary:
+	if c.barrier >= 6:
+		return {"title": "已庇护", "text": "屏障已经合拢，混沌无法侵蚀这片土地。"}
+	if final:
+		return {"title": "已衰败", "text": "屏障未能合拢，混沌吞没了最后的灯火。"}
+	return {"title": "待修复", "text": "基座还差%d处。再次靠岸时，可以接着修复。" % (6 - c.barrier)}
 
 static func describe(values: Dictionary, sign: String) -> String:
 	var parts: Array[String] = []

@@ -126,19 +126,19 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "世界时间  00 / 60"
+text = "初潮  ·  距终潮 60 轮"
 
 [node name="Current" type="Label" parent="Margin/Layout/StatusPanel/Stats"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "当前治理  余烬城"
+text = "已守护  0 / 6 城"
 
 [node name="Tenure" type="Label" parent="Margin/Layout/StatusPanel/Stats"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "剩余任期  6 轮"
+text = "行动力  6 / 6"
 
 [node name="Next" type="Label" parent="Margin/Layout/StatusPanel/Stats"]
 unique_name_in_owner = true
@@ -244,9 +244,10 @@ layout_mode = 2
 theme_override_constants/separation = 6
 
 [node name="Legend" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Muted"
-text = "滚轮缩放   /   按住拖动   /   点击岛屿查看       红色争夺  ·  金色休战  ·  蓝线贸易"
+text = "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       红色争夺  ·  金色休战  ·  蓝线贸易"
 autowrap_mode = 2
 
 [node name="SidePanel" type="PanelContainer" parent="Margin/Layout/Body"]
@@ -259,7 +260,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 7
+theme_override_constants/separation = 5
 
 [node name="CityHeading" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 layout_mode = 2
@@ -307,13 +308,59 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="BarrierStatus" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout"]
+[node name="Review" type="VBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="LocalHistory" type="RichTextLabel" parent="Margin/Layout/Body/SidePanel/SideLayout/Review"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(0.89, 0.76, 0.5, 1)
+size_flags_vertical = 3
+bbcode_enabled = true
+
+[node name="Tour" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Review"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_type_variation = &"GoldButton"
+text = "沿航线回访下一城"
+
+[node name="Mission" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BarrierStatus" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Mission"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_type_variation = &"GoldButton"
+text = "圣光屏障  0/6   ›"
+
+[node name="Altar" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Mission"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "圣坛 · 尚未立誓  ›"
+
+[node name="Counsel" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Advice" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Counsel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(0.92,0.84,0.66,1)
 autowrap_mode = 2
-text = "圣光屏障 0 / 6"
+
+[node name="Guide" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Counsel"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+text = "查看建议  ›"
 
 [node name="Tabs" type="TabContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 unique_name_in_owner = true
@@ -329,7 +376,7 @@ metadata/_tab_name = "治理"
 [node name="Content" type="VBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="Oath" type="ScrollContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs"]
 layout_mode = 2
@@ -339,7 +386,7 @@ metadata/_tab_name = "誓约"
 [node name="Content" type="VBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 6
 
 [node name="Diplomacy" type="ScrollContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs"]
 layout_mode = 2
@@ -365,6 +412,11 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Muted"
 autowrap_mode = 2
+
+[node name="Orders" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "每项消耗 1 行动力，世界前进一轮"
 
 [node name="Actions" type="GridContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content"]
 unique_name_in_owner = true
@@ -403,10 +455,20 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="GuardLabel" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "守护之誓   ·   维持一项秩序，生效时每轮支付维护费"
+
 [node name="Protections" type="HFlowContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/h_separation = 5
+
+[node name="LawLabel" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
+layout_mode = 2
+theme_type_variation = &"Muted"
+text = "律法之誓   ·   改变治理行动的代价和收益"
 
 [node name="LegacyLaws" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true
@@ -415,17 +477,17 @@ layout_mode = 2
 [node name="Fire" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content/LegacyLaws"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "禁火"
+text = "禁火之誓"
 
 [node name="Silence" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content/LegacyLaws"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "禁谎"
+text = "真实之誓"
 
 [node name="Memory" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content/LegacyLaws"]
 layout_mode = 2
 size_flags_horizontal = 3
-text = "偿债"
+text = "偿债之誓"
 
 [node name="DiplomacyTitle" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
 unique_name_in_owner = true
@@ -452,7 +514,7 @@ layout_mode = 2
 [node name="MediateButton" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "送出休战书 · 繁荣−8 · 三轮"
+text = "送出休战书 · 繁荣−8 · 行动力−1 · 休战三轮"
 
 [node name="DiplomacyHint" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
 unique_name_in_owner = true
@@ -480,6 +542,13 @@ layout_mode = 2
 placeholder_text = "例如：愿此城永不缺粮（1–160字）"
 wrap_mode = 1
 
+[node name="OathPreview" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.89, 0.76, 0.5, 1)
+autowrap_mode = 2
+
 [node name="OathButtons" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 layout_mode = 2
 
@@ -495,14 +564,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"GoldButton"
-text = "确认立誓"
-
-[node name="OathPreview" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 13
-theme_override_colors/font_color = Color(0.89, 0.76, 0.5, 1)
-autowrap_mode = 2
+text = "刻入圣坛 · 不耗行动力"
 
 [node name="AIEnabled" type="CheckBox" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true

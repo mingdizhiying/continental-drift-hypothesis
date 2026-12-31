@@ -17,7 +17,27 @@ const OATH_RULES = {
 	"fire": ["peace", 35, "安定≥35；采集改为繁荣+9、生态−4；修复不耗生态，但仅+1屏障。无额外每轮消耗"],
 	"silence": ["peace", 35, "安定≥35；调查安定+11；公开秘密的安定代价升至24。无额外每轮消耗"],
 	"memory": ["peace", 35, "安定≥35；修复消耗24繁荣、9粮食、4生态、5安定，屏障+3。无额外每轮消耗"]}
+const PHASES = ["初潮", "混沌渐近", "侵蚀", "长夜将至"]
+const INTERVALS = [0, 3, 2, 1]
 var config: WorldConfig
+
+static func phase(turn: int) -> int:
+	return clampi(floori((turn - 1) / 15.0), 0, 3)
+
+static func erosion_due(turn: int) -> bool:
+	var interval = INTERVALS[phase(turn)]
+	return interval > 0 and ((turn - 1) % 15) % interval == 0
+
+static func sheltered(s: Dictionary) -> int:
+	return s.cities.filter(func(c): return c.barrier >= 6).size()
+
+static func remaining(s: Dictionary) -> int:
+	return 0 if s.ended else TENURE - int(s.turn) % TENURE
+
+static func oath_fee(kind: String) -> String:
+	if CityEconomy.LEGACY_LAWS.has(kind):
+		return ""
+	return "food" if kind == "peace" else ("ecology" if kind == "trade" else "trade")
 
 func _init(data: WorldConfig = null) -> void:
 	config = data if data != null else load("res://data/world.tres")
@@ -174,7 +194,10 @@ static func enforce_oaths(s: Dictionary, before: Array) -> void:
 				var paid = 0
 				if s.get("lastAction", {}).get("turn") == s.turn and s.lastAction.city == c.id:
 					paid = s.lastAction.cost.get(key, 0)
-				c[key] = max(c[key], old[key] - paid)
+				var restored = maxi(0, old[key] - paid - c[key])
+				c[key] += restored
+				if restored > 0 and s.get("lastAction",{}).get("city") == c.id:
+					s.protectedAmount = s.get("protectedAmount", 0) + restored
 
 static func event_matches(id: String, c: Dictionary, s: Dictionary) -> bool:
 	match id:
@@ -220,6 +243,9 @@ func advance(state: Dictionary, action: String, target_id: String = "") -> Dicti
 	if result.has("error"):
 		return result
 	s.turn += 1
+	s.protectedAmount = 0
+	s.erosion = {}
+	s.maintenance = 0
 	s.truces = s.truces.filter(func(t): return t.until >= s.turn)
 	s.lastAction = {"turn": s.turn, "city": current.id, "action": action, "cost": result.cost}
 	if not target_id.is_empty():
@@ -241,8 +267,12 @@ func advance(state: Dictionary, action: String, target_id: String = "") -> Dicti
 				c.vy *= -1
 				c.y = clampf(c.y, radius, 600 - radius)
 		change(c, {"food": -2})
-		if oath_active(old) and not CityEconomy.LEGACY_LAWS.has(c.oath.type):
-			change(c, {"food": -1} if c.oath.type == "peace" else ({"ecology": -1} if c.oath.type == "trade" else {"trade": -1}))
+		if oath_active(old):
+			var fee = oath_fee(c.oath.type)
+			if not fee.is_empty() and c[fee] > 0:
+				c[fee] -= 1
+				if c.id == current.id:
+					s.maintenance = 1
 	s.links = connections(s)
 	s.interactions = []
 	var income: Dictionary = {}
@@ -286,9 +316,19 @@ func advance(state: Dictionary, action: String, target_id: String = "") -> Dicti
 			s.events = [{"name": e.title, "city": current.name, "text": e.text, "condition": e.condition, "effect": e.effect.duplicate()}]
 			log_entry(s, "市民事件", "%s·%s：%s 触发条件：%s。" % [current.name, e.title, e.text, e.condition], current.id)
 			break
+	# A shield completed by this action already protects its city. Record the
+	# gross loss before the oath floor, including cities behind the fog.
+	if erosion_due(s.turn) and config.erosion_loss > 0:
+		for c in s.cities:
+			if c.barrier >= 6:
+				continue
+			var lost = mini(config.erosion_loss, c.ecology)
+			c.ecology -= lost
+			s.erosion[c.id] = lost
+			log_entry(s, "混沌侵蚀", "%s · %s，生态−%d（誓约守护前）。" % [c.name,PHASES[phase(s.turn)],lost], c.id)
 	enforce_oaths(s, before)
 	if s.turn % TENURE == 0:
-		var outcome = CityEconomy.outcome(current)
+		var outcome = CityEconomy.outcome(current,s.turn == LIMIT)
 		var record = {"turn": s.turn, "title": outcome.title, "text": outcome.text, "food": current.food, "peace": current.peace, "trade": current.trade, "ecology": current.ecology, "barrier": current.barrier}
 		current.barrierResults.append(record)
 		s.history.append({"turn": s.turn, "kind": "屏障结果", "city": current.id, "text": "%s·%s：%s 屏障%d/6，安定%d/100，粮食%d，繁荣%d，生态%d。" % [current.name, record.title, record.text, current.barrier, current.peace, current.food, current.trade, current.ecology], "result": record})
@@ -347,20 +387,22 @@ static func local_ending(s: Dictionary) -> Dictionary:
 		values[key] = int(floor(total / s.cities.size() + 0.5))
 	var actions = s.history.filter(func(h): return h.kind == "行动")
 	var vows = s.history.filter(func(h): return h.kind == "立誓")
-	var title = "饥荒中的漂流" if values.food < 25 else ("分裂的群岛" if values.peace < 40 else ("繁荣的代价" if values.ecology < 35 else ("流动的共同体" if values.trade >= 65 else "未完成的世界")))
-	var completed = s.cities.filter(func(c): return c.barrier >= 6).size()
-	var text = "圣光屏障已在%d座城市展开。六十轮过去，城市仍在移动。你完成%d次行动，留下%d次誓约记录，亲历%d座城市。平均粮食%d、安定%d、繁荣%d、生态%d。" % [completed, actions.size(), vows.size(), s.visited.size(), values.food, values.peace, values.trade, values.ecology]
-	var restorations = actions.filter(func(h): return h.text.contains("修复林地")).size()
-	text += "建设与耕种消耗的林地成为未来的代价。" if values.ecology < 35 else "你留下的%d次誓约与%d次林地修复，是这段历史中可追溯的守护行动。" % [vows.size(), restorations]
-	text += "许多城市仍在寻找足够的食物。" if values.food < 25 else "粮食储备决定了城市能否继续等待下一个邻居。"
+	var completed = sheltered(s)
+	var title = "长夜" if completed == 0 else ("共誓" if completed == s.cities.size() else "孤光")
+	var endings = {
+		"长夜":"最后一声潮响过后，再没有灯火回应。混沌越过残缺的基座，群岛尽数衰败。",
+		"孤光":"海上的灯火一盏盏熄灭。只有屏障内还留着光，其余城镇已在混沌中衰败。",
+		"共誓":"最后一次潮汐漫过礁石，六城的光在海面相接。混沌没能带走任何一座城。"}
+	var text = "第六十轮，%d / %d 城受到庇护。%s" % [completed, s.cities.size(),endings[title]]
+	text += "你亲历%d座城，留下%d次誓约记录。" % [s.visited.size(),vows.size()]
 	var evidence: Array = []
 	for h in s.history.filter(func(h): return h.kind == "屏障结果") + vows.slice(0, 6) + s.history.filter(func(h): return h.kind == "迁城").slice(-3) + s.history.filter(func(h): return h.kind == "领地互动").slice(-3) + s.history.filter(func(h): return h.kind == "距离变化").slice(-3) + actions.slice(-3):
 		evidence.append("第%d轮：%s" % [h.turn, h.text])
 	var barriers: Array = []
 	for c in s.cities:
-		var outcome = CityEconomy.outcome(c)
+		var outcome = CityEconomy.outcome(c, true)
 		barriers.append({"city": c.name, "title": outcome.title, "text": outcome.text, "barrier": c.barrier, "peace": c.peace, "food": c.food, "governed": c.visits > 0})
-	return {"title": title, "source": "本地模拟", "text": text, "values": values, "barriers": barriers, "evidence": evidence}
+	return {"sheltered": completed, "title": title, "source": "本地模拟", "text": text, "values": values, "barriers": barriers, "evidence": evidence}
 
 static func apply_ai_turn(state: Dictionary, data: Dictionary, before: Dictionary) -> Dictionary:
 	if not data.get("summary") is String or data.summary.length() > 1500 or not data.get("effects") is Array or data.effects.size() > 6:
@@ -387,7 +429,7 @@ static func apply_ai_turn(state: Dictionary, data: Dictionary, before: Dictionar
 		var c = city(s, before.current)
 		if not c.barrierResults.is_empty() and c.barrierResults[-1].turn == s.turn:
 			var record = c.barrierResults[-1]
-			var outcome = CityEconomy.outcome(c)
+			var outcome = CityEconomy.outcome(c,s.ended)
 			record.merge({"title": outcome.title, "text": outcome.text, "food": c.food, "peace": c.peace, "trade": c.trade, "ecology": c.ecology}, true)
 			# JS structuredClone preserves this shared record; Godot duplicate(true)
 			# duplicates each dictionary value, so explicitly restore its live reference.

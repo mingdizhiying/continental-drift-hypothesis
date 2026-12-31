@@ -3,6 +3,8 @@ render_mode unshaded;
 uniform vec2 viewport;
 uniform vec2 origin;
 uniform float magnification = 1.0;
+uniform float chaos = 0.;
+uniform bool dusk = false;
 uniform bool mist = true;
 uniform vec2 islands[6];
 uniform int island_count = 0;
@@ -35,7 +37,12 @@ void fragment() {
 	float f = vapor*0.72+wisps*0.28;
 	float fog = mist ? smoothstep(115.,255.,d+(f-0.5)*180.) : 0.;
 	vec3 haze = mix(vec3(0.06,0.19,0.26),vec3(0.609,0.762,0.777),smoothstep(0.21,0.78,f));
-	vec3 color = mix(water, haze, fog * (0.58+0.40*wisps));
+	// Purple tidal bands persist in the light of a beacon. Pale mist only
+	// encodes visibility and is composed independently over them.
+	vec3 ink = mix(vec3(.055,.035,.13),vec3(.42,.19,.48),smoothstep(.32,.8,f + ripple*.12));
+	water = mix(water,ink,chaos*(.78+.22*wisps));
+	if (dusk) water += vec3(.37,.13,.04) * (1.-UV.y) * (swell+glint);
+	vec3 color = mix(water, haze, fog * (0.58+0.40*wisps) * (1.-chaos*.44));
 	float edge = smoothstep(0.26,0.76,length(UV-0.5));
 	color *= 1. - 0.34*edge;
 	color *= 0.66 + 0.34*smoothstep(0.,0.19,min(UV.y,1.-UV.y));
