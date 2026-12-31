@@ -69,13 +69,13 @@ text = "本地模拟"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-text = "玩法说明"
+text = "航行手册"
 
 [node name="ExportButton" type="Button" parent="Margin/Layout/Header"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-text = "导出历史"
+text = "导出航记"
 tooltip_text = "导出完整世界记录（包含迷雾中未显示的数据），供复盘与调试。"
 
 [node name="ResetButton" type="Button" parent="Margin/Layout/Header"]
@@ -114,7 +114,7 @@ autowrap_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 0
-text = "查看完整结局与历史依据"
+text = "翻阅六城结局"
 
 [node name="StatusPanel" type="PanelContainer" parent="Margin/Layout"]
 layout_mode = 2
@@ -156,7 +156,7 @@ theme_override_constants/separation = 16
 mouse_filter = 2
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 2.15
+size_flags_stretch_ratio = 1.92
 theme_override_constants/separation = 12
 
 [node name="MapPanel" type="MarginContainer" parent="Margin/Layout/Body/MapColumn"]
@@ -197,12 +197,6 @@ layout_mode = 2
 mouse_filter = 2
 size_flags_horizontal = 3
 
-[node name="Manage" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "治理本城"
-theme_type_variation = &"GoldButton"
-
 [node name="OpenEchoButton" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -214,6 +208,28 @@ text = "查看本轮回响"
 layout_mode = 2
 size_flags_vertical = 3
 mouse_filter = 2
+
+[node name="Report" type="PanelContainer" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="Row" type="HBoxContainer" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/Report"]
+layout_mode = 2
+
+[node name="ReportText" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/Report/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+
+[node name="ReturnCity" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/Report/Row"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"GoldButton"
+text = "回到本城"
 
 [node name="FogStatus" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
 unique_name_in_owner = true
@@ -235,8 +251,7 @@ autowrap_mode = 2
 
 [node name="SidePanel" type="PanelContainer" parent="Margin/Layout/Body"]
 unique_name_in_owner = true
-visible = false
-custom_minimum_size = Vector2(420, 0)
+custom_minimum_size = Vector2(464, 0)
 layout_mode = 2
 size_flags_horizontal = 3
 
@@ -244,7 +259,7 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 7
 
 [node name="CityHeading" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 layout_mode = 2
@@ -262,15 +277,10 @@ layout_mode = 2
 theme_type_variation = &"Muted"
 text = "当前治理"
 
-[node name="CloseCity" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/CityHeading"]
-unique_name_in_owner = true
-layout_mode = 2
-text = "收起"
-
 [node name="CityDescription" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 13
+theme_override_font_sizes/font_size = 14
 autowrap_mode = 2
 
 [node name="Metrics" type="GridContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
@@ -297,20 +307,19 @@ unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="BarrierStatus" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.89, 0.76, 0.5, 1)
+autowrap_mode = 2
+text = "圣光屏障 0 / 6"
+
 [node name="Tabs" type="TabContainer" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 size_flags_horizontal = 3
-
-[node name="VisibilityNotice" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-size_flags_vertical = 3
-theme_type_variation = &"Muted"
-autowrap_mode = 2
-text = "只能观察这座城市的领土，城内情况仍被迷雾掩盖。"
 
 [node name="Governance" type="ScrollContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs"]
 layout_mode = 2
@@ -344,13 +353,6 @@ theme_override_constants/separation = 12
 
 [node name="BeaconPanel" type="VBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content"]
 layout_mode = 2
-
-[node name="BeaconStatus" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content/BeaconPanel"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.93, 0.82, 0.55, 1)
-autowrap_mode = 2
 
 [node name="BeaconButton" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content/BeaconPanel"]
 unique_name_in_owner = true
@@ -401,13 +403,10 @@ size_flags_horizontal = 3
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="BarrierStatus" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Governance/Content"]
+[node name="Protections" type="HFlowContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.89, 0.76, 0.5, 1)
-autowrap_mode = 2
-text = "圣光屏障 0 / 6"
+theme_override_constants/h_separation = 5
 
 [node name="LegacyLaws" type="HBoxContainer" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true
@@ -429,6 +428,7 @@ size_flags_horizontal = 3
 text = "偿债"
 
 [node name="DiplomacyTitle" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "领地关系与外交"
@@ -452,7 +452,7 @@ layout_mode = 2
 [node name="MediateButton" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "外交调停 · 支付8繁荣 · 休战三轮"
+text = "送出休战书 · 繁荣−8 · 三轮"
 
 [node name="DiplomacyHint" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Diplomacy/Content"]
 unique_name_in_owner = true
@@ -461,6 +461,7 @@ theme_type_variation = &"Muted"
 autowrap_mode = 2
 
 [node name="OathHeading" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Heading"
 text = "誓约火炬"
@@ -486,7 +487,7 @@ layout_mode = 2
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "判定实行条件"
+text = "查验誓词"
 
 [node name="ConfirmButton" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content/OathButtons"]
 unique_name_in_owner = true
@@ -494,7 +495,7 @@ visible = false
 layout_mode = 2
 size_flags_horizontal = 3
 theme_type_variation = &"GoldButton"
-text = "点燃火炬，确认"
+text = "确认立誓"
 
 [node name="OathPreview" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout/Tabs/Oath/Content"]
 unique_name_in_owner = true
@@ -533,7 +534,7 @@ flat = true
 toggle_mode = true
 alignment = 0
 theme_override_font_sizes/font_size = 16
-text = "世界历史  ▸"
+text = "使者航记  ▸"
 
 [node name="EndingButton" type="Button" parent="Margin/Layout/HistoryPanel/HistoryLayout/HistoryHeading"]
 unique_name_in_owner = true
@@ -583,7 +584,7 @@ use_native_dialog = true
 
 [node name="EndingDialog" type="AcceptDialog" parent="."]
 unique_name_in_owner = true
-title = "六十轮 · 世界结算"
+title = "六十轮之后 · 群岛志"
 size = Vector2i(800, 620)
 ok_button_text = "回到世界"
 
@@ -600,9 +601,9 @@ theme_override_font_sizes/normal_font_size = 17
 
 [node name="RulesDialog" type="AcceptDialog" parent="."]
 unique_name_in_owner = true
-title = "玩法与事件条件"
+title = "使者的航行手册"
 size = Vector2i(780, 660)
-ok_button_text = "开始漂移"
+ok_button_text = "合上手册"
 
 [node name="Content" type="RichTextLabel" parent="RulesDialog"]
 offset_left = 22.0

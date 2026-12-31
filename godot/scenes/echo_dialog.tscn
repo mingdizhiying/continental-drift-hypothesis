@@ -3,8 +3,8 @@
 [ext_resource type="Script" path="res://scripts/echo_dialog.gd" id="1"]
 
 [node name="EchoDialog" type="AcceptDialog"]
-title = "世界回响"
-size = Vector2i(840, 720)
+title = "群岛来信"
+size = Vector2i(670, 380)
 exclusive = true
 ok_button_text = "继续治理"
 script = ExtResource("1")
@@ -23,7 +23,13 @@ horizontal_scroll_mode = 0
 [node name="Body" type="VBoxContainer" parent="BodyScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
+
+[node name="Ribbon" type="ColorRect" parent="BodyScroll/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(0, 2)
+mouse_filter = 2
 
 [node name="EchoBody" type="RichTextLabel" parent="BodyScroll/Body"]
 unique_name_in_owner = true
@@ -34,11 +40,18 @@ bbcode_enabled = true
 fit_content = true
 scroll_active = false
 
+[node name="Balance" type="Label" parent="BodyScroll/Body"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.65, 0.85, 0.78, 1)
+theme_override_font_sizes/font_size = 14
+autowrap_mode = 2
+
 [node name="InteractionToggle" type="Button" parent="BodyScroll/Body"]
 unique_name_in_owner = true
 layout_mode = 2
 toggle_mode = true
-text = "本轮互动汇总  ▸"
+text = "附页  ·  收支与各城往来  ▸"
 alignment = 0
 
 [node name="InteractionSummary" type="RichTextLabel" parent="BodyScroll/Body"]

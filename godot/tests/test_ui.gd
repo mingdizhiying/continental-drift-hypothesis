@@ -92,9 +92,8 @@ func run() -> void:
 	check(game.get_node("%Tabs").get_tab_count() == 3, "Missing editable UI tabs")
 	await capture("initial")
 	game.get_node("%CityTabs").get_child(2).pressed.emit()
-	check(game.selected == "tide" and action_button("farm").disabled, "Remote city action lock failed")
-	game.perform("farm")
-	check(game.state.turn == 0 and echo_count == 0, "Remote action advanced world or opened echo")
+	check(game.selected == "tide" and not action_button("farm").disabled and game.get_node("%Report").visible, "Remote inspection should keep governance available")
+	check(game.get_node("%CityName").text == "余烬城" and game.get_node("%ReportText").text.contains("潮汐城"), "Report confused with governing city")
 	game.get_node("%WorldMap").city_selected.emit("ember")
 	game.get_node("%Tabs").current_tab = 1
 	game.get_node("%OathInput").text = "愿此城永不缺粮"
@@ -143,12 +142,13 @@ func run() -> void:
 		await action("farm", i < 4)
 	check(game.state.turn == 6 and game.state.current == WorldRules.nearest(game.state, "ember").id, "Six-turn migration failed")
 	check(dialog.get_node("%EchoBody").text.contains("六轮任期结束") and dialog.get_node("%EchoBody").text.contains("屏障"), "Milestones missing from echo")
+	await capture("farewell")
 	await close_echo()
 	check(game.selected == game.state.current and game.state.cities[0].oath != null, "Migration UI lost oath or selection")
 	var export_path = "user://ui-test-history.json"
 	check(game.export_history(export_path), "Export failed")
 	var exported = JSON.parse_string(FileAccess.get_file_as_string(export_path))
-	check(exported.turn == 6 and exported.seed == 123 and exported.has("truces") and exported.history.size() == game.state.history.size(), "Incomplete export")
+	check(exported.turn == 6 and exported.letters.size() == 6 and exported.letters[-1].destination == WorldRules.city(game.state,game.state.current).name and exported.seed == 123 and exported.has("truces") and exported.history.size() == game.state.history.size(), "Incomplete export")
 	await create_timer(0.4).timeout
 	await capture("turn-06")
 	var saved = game.state.duplicate(true)
@@ -203,7 +203,10 @@ func run() -> void:
 	await create_timer(0.4).timeout
 	await capture("debt-route")
 	game.select_city("ember")
-	check(action_button("forge").disabled, "Completed barrier repair enabled")
+	check(game.get_node("%CityName").text == WorldRules.city(game.state,game.state.current).name and game.get_node("%ReportText").text.contains("屏障 6/6"), "Completed barrier should appear in the old city's report")
+	game.state.current = "ember"
+	game.render()
+	check(action_button("forge").disabled, "Completed barrier repair enabled after returning")
 	game.reset_world()
 	game.state.cities[0].trade = 0
 	game.render()

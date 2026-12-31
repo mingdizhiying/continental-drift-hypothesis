@@ -13,27 +13,27 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 10.0
-offset_top = 8.0
+offset_top = 6.0
 offset_right = -10.0
-offset_bottom = -8.0
+offset_bottom = -6.0
 mouse_filter = 2
 
 [node name="Content" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 3
+theme_override_constants/separation = 1
 
 [node name="Title" type="Label" parent="Margin/Content"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 14
+theme_override_font_sizes/font_size = 16
 text = "组织耕种"
 autowrap_mode = 2
 
 [node name="Cost" type="Label" parent="Margin/Content"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.7, 0.77, 0.74, 1)
 text = "支付：繁荣−2，生态−3"
 autowrap_mode = 2
@@ -41,7 +41,7 @@ autowrap_mode = 2
 [node name="Gain" type="Label" parent="Margin/Content"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.88, 0.77, 0.52, 1)
 text = "获得：粮食+10"
 autowrap_mode = 2
@@ -50,6 +50,6 @@ autowrap_mode = 2
 visible = false
 layout_mode = 2
 mouse_filter = 2
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.94, 0.59, 0.5, 1)
 autowrap_mode = 2

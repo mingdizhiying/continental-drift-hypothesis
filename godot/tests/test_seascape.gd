@@ -47,7 +47,7 @@ func run() -> void:
 	var map = game.get_node("%WorldMap")
 	var drawer = game.get_node("%SidePanel")
 	var saved = game.state.duplicate(true)
-	check(not drawer.visible and map.size == game.size,"Map should fill the opening view")
+	check(drawer.visible and map.size == game.size,"Map should fill the opening view")
 	await capture("01-coast")
 	var pointer = map.frame_rect().get_center()+Vector2(82,40)
 	var before = (pointer-map.origin)/map.world_scale
@@ -59,19 +59,22 @@ func run() -> void:
 	mouse(pointer,MOUSE_BUTTON_LEFT,true)
 	mouse(pointer+Vector2(46,18),0,false,Vector2(46,18))
 	mouse(pointer+Vector2(46,18),MOUSE_BUTTON_LEFT,false)
-	check(not drawer.visible and (map.origin-start).distance_to(Vector2(46,18))<0.05,"Drag should pan without opening a city")
+	check(drawer.visible and (map.origin-start).distance_to(Vector2(46,18))<0.05,"Drag should pan without opening a city")
 	click(map.views.ember.global_position)
 	await process_frame
-	check(drawer.visible and game.selected=="ember","Island click should open city after pan and zoom")
+	check(drawer.visible and game.selected=="ember","Island click should focus city after pan and zoom")
 	check(game.state==saved,"Camera input changed simulation")
 	await capture("02-govern")
 	click(game.get_node("%BeaconButton").get_global_rect().get_center())
 	await process_frame
 	check(map.vision.global and map.auto_fit,"Lighting should reveal and frame all cities")
-	click(game.get_node("%CloseCity").get_global_rect().get_center())
+	game.select_city("grove")
+	await process_frame
+	click(game.get_node("%ReturnCity").get_global_rect().get_center())
+	click(game.get_node("%Overview").get_global_rect().get_center())
 	for i in 4:
 		await process_frame
-	check(not drawer.visible,"Drawer did not close")
+	check(drawer.visible and not game.get_node("%Report").visible and game.selected == "ember","Return to city should dismiss only the report")
 	for id in map.vision.full:
 		check(map.frame_rect().has_point(map.views[id].global_position),"Overview cropped city: "+id)
 	await capture("03-archipelago")
@@ -82,7 +85,7 @@ func run() -> void:
 	game.reset_world()
 	await capture("05-new")
 	if failures.is_empty():
-		print("PASS: full map, pointer zoom, drag, island hit testing, drawer, full vision framing and home.")
+		print("PASS: full map, pointer zoom, drag, island hit testing, persistent governance, full vision framing and home.")
 	else:
 		for failure in failures:
 			printerr(failure)

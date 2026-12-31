@@ -1,59 +1,79 @@
 extends AcceptDialog
+const Stories = preload("res://scripts/city_stories.gd")
 
 func _ready() -> void:
 	%InteractionToggle.toggled.connect(func(expanded):
 		%InteractionSummary.visible = expanded
-		%InteractionToggle.text = "本轮互动汇总  ▾" if expanded else "本轮互动汇总  ▸")
+		%InteractionToggle.text = "附页  ·  收支与各城往来  ▾" if expanded else "附页  ·  收支与各城往来  ▸")
 
 static func escaped(text: String) -> String:
 	return text.replace("[", "[lb]")
 
-func present(state: Dictionary, bounds: Vector2, resolution: String = "", fog_enabled: bool = true) -> void:
+func present(state: Dictionary, bounds: Vector2, resolution: String, fog_enabled: bool, note: Dictionary) -> void:
 	if state.turn == 0 or visible:
 		return
-	title = "第%d轮 · 世界回响" % state.turn
-	get_ok_button().text = "查看世界结局" if state.ended else "继续治理"
+	var c = WorldRules.city(state,state.lastAction.city)
+	var local = Stories.port(c)
+	var leaving = not note.destination.is_empty()
+	title = "第 %02d 轮　·　%s来信" % [state.turn,c.name]
+	var button = get_ok_button()
+	button.theme_type_variation = &"GoldButton"
+	button.text = "翻开群岛终章" if state.ended else ("启航去" + note.destination if leaving else "回到" + c.name)
 	%InteractionToggle.set_pressed_no_signal(false)
-	%InteractionToggle.text = "本轮互动汇总  ▸"
+	%InteractionToggle.text = "附页  ·  收支与各城往来  ▸"
 	%InteractionSummary.hide()
-	var text = "[color=#e2bd79][font_size=24]第%d轮 · 世界回响[/font_size][/color]\n" % state.turn
-	if not resolution.is_empty():
-		text += "\n" + escaped(resolution) + "\n"
-	text += "\n[color=#e2bd79]市民事件[/color]\n"
+	var ink = "[color=#%s]" % local.color
+	%Ribbon.color = Color(local.color)
+	%Ribbon.pivot_offset = Vector2.ZERO
+	%Ribbon.scale.x = 0.01
+	create_tween().tween_property(%Ribbon,"scale:x",1.0,0.28).set_trans(Tween.TRANS_SINE)
+	var body = ink + "[font_size=23]%s[/font_size][/color]    [color=#a3bcb8]%s[/color]\n" % [escaped(note.title),escaped(local.place)]
+	body += "\n使者，\n%s\n" % escaped(note.reply)
+	if not note.event.is_empty():
+		body += "\n" + escaped(note.event) + "\n"
+	body += "[right]" + ink + "—— " + escaped(local.writer) + "[/color][/right]\n"
+	%Balance.text = "%s本轮净变化　%s" % [c.name,note.net]
+	var appendix: Array[String] = [resolution, "行动支付　" + (CityEconomy.describe(state.lastAction.cost,"−") if not state.lastAction.cost.is_empty() else "无")]
 	for event in state.events:
-		var effects = CityEconomy.describe(event.effect, "+")
-		# Negative event changes need their own sign rather than a '+-' prefix.
-		var changes: Array[String] = []
+		var amounts: Array[String] = []
 		for key in event.effect:
-			changes.append("%s %s%d" % [WorldRules.METRICS[key], "+" if event.effect[key] > 0 else "", event.effect[key]])
-		effects = "，".join(changes) if not changes.is_empty() else "无数值变化"
-		text += "\n[b]%s · %s[/b]\n%s\n触发条件：%s\n影响：%s\n" % [escaped(event.city), escaped(event.name), escaped(event.text), escaped(event.condition), effects]
-	text += "\n[color=#e2bd79]城市关系切换[/color]\n"
-	var records = WorldVision.history_for_player(state, fog_enabled).filter(func(h): return h.turn == state.turn)
-	var changes = records.filter(func(h): return h.kind == "距离变化")
-	if changes.is_empty():
-		text += "\n本轮没有城市关系切换。\n"
-	for record in changes:
-		var reason = "领地边界距离超过一格，商路断开。"
-		if record.text.contains("→休战"):
-			reason = "外交调停协议开始生效。"
-		elif record.text.contains("→冲突"):
-			reason = "当前领地发生重叠，且没有有效休战协议。"
-		elif record.text.contains("→贸易"):
-			reason = "当前领地没有重叠，边界距离不超过一格，且没有有效休战协议。"
-		text += "\n%s\n原因：%s\n" % [escaped(record.text), reason]
-	var milestones = records.filter(func(h): return h.kind in ["屏障结果", "迁城", "AI屏障复核", "AI判定"])
-	if not milestones.is_empty() or state.ended:
-		text += "\n[color=#e2bd79]任期与世界动态[/color]\n"
-		for record in milestones:
-			text += "\n" + escaped(record.text) + "\n"
-		if state.ended:
-			text += "\n第六十轮已结束。关闭本轮回响后，主界面顶部将显示世界结局与六城屏障结果。\n"
-	%EchoBody.text = text
-	var interactions: Array[String] = []
-	for line in WorldVision.interactions_for_player(state, fog_enabled):
-		interactions.append(escaped(line))
-	%InteractionSummary.text = "\n\n".join(interactions) if not interactions.is_empty() else "本轮没有贸易、争夺或休战互动。"
-	popup_centered(Vector2i(minf(840, bounds.x - 48), minf(720, bounds.y - 48)))
+			amounts.append("%s%+d" % [WorldRules.METRICS[key],event.effect[key]])
+		appendix.append("%s · %s　%s" % [event.name,event.condition,"　".join(amounts) if not amounts.is_empty() else "无额外收支"])
+	var news: Array[String] = []
+	for record in WorldVision.history_for_player(state,fog_enabled):
+		if record.turn != state.turn:
+			continue
+		match record.kind:
+			"距离变化":
+				var ports = record.text.get_slice("：",0).replace("↔","与")
+				var change = "已随海流分开，岸线相距超过一格。"
+				if record.text.contains("→休战"):
+					change = "的外交调停协议开始生效。"
+				elif record.text.contains("→冲突"):
+					change = "的岛岸交叠，两城开始争夺物资。"
+				elif record.text.contains("→贸易"):
+					change = "靠近了，商船开始往返。"
+				if record.text.begins_with(c.name+"↔") or record.text.contains("↔"+c.name+"："):
+					news.append(ports+change)
+				appendix.append(record.text)
+			"AI屏障复核","AI判定","AI影响":
+				appendix.append(record.text)
+	if not news.is_empty():
+		body += "\n[color=#e6c58a]港口消息[/color]　" + escaped(" ".join(news)) + "\n"
+	if leaving or state.ended:
+		var result = c.barrierResults[-1]
+		body += "\n[color=#e6c58a]六轮任期结束　·　%s　屏障 %d/6[/color]\n%s\n" % [result.title,result.barrier,escaped(Stories.fate(c,result.title))]
+		appendix.append("离任时　安定 %d　粮食 %d　繁荣 %d　生态 %d" % [result.peace,result.food,result.trade,result.ecology])
+		if leaving:
+			body += "\n[color=#e6c58a]下一站　%s[/color]　%s" % [escaped(note.destination),escaped(note.arrival)]
+		else:
+			body += "\n六十轮的航程到此结束。六座城的信，已按日期装订成册。"
+	for line in WorldVision.interactions_for_player(state,fog_enabled):
+		appendix.append(line)
+	%EchoBody.text = body
+	%InteractionSummary.text = escaped("\n\n".join(appendix))
+	var height = 542 if leaving or state.ended else 380
+	height += mini(news.size(),3)*28
+	popup_centered(Vector2i(minf(670,bounds.x-56),minf(height,bounds.y-94)))
 	%BodyScroll.scroll_vertical = 0
-	get_ok_button().grab_focus()
+	button.grab_focus()
