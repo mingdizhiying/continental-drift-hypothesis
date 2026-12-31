@@ -147,13 +147,27 @@ func run() -> void:
 	game.reset_world()
 	game.get_node("%Guide").pressed.emit()
 	check(game.state.turn == 0 and game.get_node("%Actions/Forge").has_focus(),"Advice executed a turn")
+	check(map.envoy.suggestion=="forge" and game.get_node("%JourneyStatus").text.contains("金圈"),"Advice did not pin forge")
+	var scenario = game.state.duplicate(true)
+	var city = scenario.cities[0]
+	scenario.turn = 5
+	city.oath = WorldRules.parse_oath("城内不得燃火")
+	var advice = game.Guidance.advice(game.rules,scenario,city)
+	check(advice[0].contains("1/6"),"Fire oath last action forecast")
+	city.barrier = 4
+	advice = game.Guidance.advice(game.rules,scenario,city)
+	check(advice[1]=="reveal" and advice[0].contains("合拢"),"Missed alternative on last action")
+	city.revealed = true
+	scenario.turn = 59
+	advice = game.Guidance.advice(game.rules,scenario,city)
+	check(advice[0].contains("5/6") and advice[0].contains("终潮"),"False final salvation")
 	await game.perform("forge")
 	check(game.letters[1].signs.size() > 0 and game.get_node("%Tenure").text.contains("5/6"),"Repair feedback or action loss")
 	game.get_node("%EchoDialog").get_ok_button().pressed.emit()
 	await process_frame
 	await capture("repair")
 	check(marks.bases.size()==6 and marks.progress==2, "Visible partial shield missing")
-	check(game.guide_target == "altar", "New player not introduced to oath")
+	check(game.guide_target == "altar" and map.envoy.suggestion=="altar", "New player not introduced to oath")
 	game.state.cities[0].trade = 30
 	game.preview_choice("守护粮食")
 	game.confirm_oath()

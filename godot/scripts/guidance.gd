@@ -16,10 +16,15 @@ static func repair(rules: WorldRules, c: Dictionary) -> Array:
 	var forge = rules.action_spec(c,"forge")
 	if c.barrier >= 6:
 		return ["光幕已经合拢。我们可以安心照料城里的人了。",""]
-	if CityEconomy.block(c,forge).is_empty():
-		return ["点亮六座基座，就能挡住混沌。" if c.barrier == 0 else "再点亮%d座基座，混沌就进不来了。" % (6-c.barrier),"forge"]
-	if available(rules,c,"reveal") and c.barrier >= 4:
-		return ["取回光核也能合拢屏障，但要付出安定的代价。","reveal"]
+	var missing = 6 - c.barrier
+	var can_forge = CityEconomy.block(c,forge).is_empty()
+	var gain = forge.gain.get("barrier",0)
+	if can_forge and gain>=missing:
+		return ["这次点亮最后%d座基座，就能挡住混沌。" % missing,"forge"]
+	if available(rules,c,"reveal") and rules.action_spec(c,"reveal").gain.get("barrier",0)>=missing:
+		return ["取回光核就能合拢屏障，但会损失安定。","reveal"]
+	if can_forge:
+		return ["到工坊点亮基座，本次 %d → %d / 6。" % [c.barrier,c.barrier+gain],"forge"]
 	for key in forge.cost:
 		if c[key] < forge.cost[key]:
 			var id = supply(rules,c,key)
@@ -33,7 +38,13 @@ static func advice(rules: WorldRules, s: Dictionary, c: Dictionary) -> Array:
 	var last = WorldRules.remaining(s) == 1
 	var plan = repair(rules,c)
 	if last and plan[1] in ["forge","reveal"]:
-		return ["最后一次行动了，还能再点亮基座。",plan[1]]
+		var progress = mini(6,c.barrier+rules.action_spec(c,plan[1]).gain.get("barrier",0))
+		var message = "最后 1 次行动可合拢屏障。" if progress==6 else "最后 1 次行动可修至 %d/6，还差 %d 座。" % [progress,6-progress]
+		if s.turn==WorldRules.LIMIT-1 and progress<6:
+			message = "按当前誓约可修至 %d/6，仍挡不住终潮。" % progress
+		return [message,plan[1]]
+	if s.turn==WorldRules.LIMIT-1 and c.barrier<6:
+		return ["终潮前只剩一次行动，先看改誓能否修复。","altar"]
 	if c.food < 12 and available(rules,c,"farm"):
 		return ["仓里的粮食不多了，先备些口粮吧。","farm"]
 	if c.trade >= WorldRules.DIPLOMACY_COST and not WorldRules.diplomacy_targets(s).is_empty():
@@ -48,7 +59,7 @@ static func advice(rules: WorldRules, s: Dictionary, c: Dictionary) -> Array:
 		var id = supply(rules,c,metric)
 		if c[metric] <= condition.min+2 and id != "":
 			return ["%s低于%d，誓火就会熄灭。趁早补足吧。" % [WorldRules.METRICS[metric],condition.min],id]
-	if c.oath == null and (c.barrier > 0 or last):
+	if c.oath == null and (c.barrier > 0 or last) and s.turn<WorldRules.LIMIT-1:
 		return ["您走以后，我们该守住什么？立誓不耗行动力。","altar"]
 	if c.barrier < 6:
 		return plan

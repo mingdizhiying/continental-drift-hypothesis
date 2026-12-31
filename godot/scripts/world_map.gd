@@ -1,5 +1,6 @@
 extends Control
 signal negotiate(id: String)
+signal zoom_changed
 signal camera_input
 var replay = preload("res://scripts/epilogue.gd").new()
 var passage = preload("res://scripts/passage.gd").new()
@@ -58,6 +59,7 @@ func zoom_city(id: String) -> void:
 	auto_fit = false
 	world_scale = zoom_level(id)
 	locate(id)
+	zoom_changed.emit()
 
 func zoom_level(id: String) -> float:
 	var bounds = Rect2(Vector2.ZERO,Vector2.ZERO)
@@ -77,6 +79,7 @@ func locate(id: String) -> void:
 func overview() -> void:
 	auto_fit = true
 	reframe()
+	zoom_changed.emit()
 
 func reframe() -> void:
 	if not is_node_ready() or state.is_empty():
@@ -170,6 +173,7 @@ func zoom_at(factor: float, pointer = null) -> void:
 	world_scale = clampf(world_scale*factor,MIN_ZOOM,MAX_ZOOM)
 	center = position_before-(pivot-frame_rect().get_center())/world_scale
 	reframe()
+	zoom_changed.emit()
 
 func landmark_at(point: Vector2) -> String:
 	if state.ended or not frame_rect().has_point(point):

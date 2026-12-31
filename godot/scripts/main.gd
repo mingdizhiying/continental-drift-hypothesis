@@ -65,6 +65,7 @@ func _ready() -> void:
 	%WorldMap.city_selected.connect(select_city)
 	%WorldMap.landmark_selected.connect(visit)
 	%WorldMap.pointing.connect(highlight)
+	%WorldMap.zoom_changed.connect(func(): highlight(""))
 	%WorldMap.negotiate.connect(func(id):
 		if busy or state.ended or %EchoDialog.visible:
 			return
@@ -169,7 +170,7 @@ func reset_world() -> void:
 	%Tabs.current_tab = 0
 	for tab in %Tabs.get_children():
 		tab.scroll_vertical = 0
-	%Footer.text = "六十次潮汐之后，混沌将吞没未受庇护的城市。每城驻守六轮，点亮六座基座即可守住一城。"
+	%Footer.text = "每城驻守六轮。点亮全部六座基座才能抵御混沌。灯塔只能驱雾和固定岛屿，不能替代屏障。"
 	selected = state.current
 	clear_pending()
 	%OathInput.text = ""
@@ -177,13 +178,35 @@ func reset_world() -> void:
 	%AIStatus.text = "新世界已生成。" + ("真实 AI 模式；请求失败时回退本地模拟。" if %AIEnabled.button_pressed else "当前使用本地模拟。")
 	render(false)
 	%WorldMap.overview()
+	highlight("")
 
 func highlight(key: String) -> void:
 	if is_queued_for_deletion() or not is_inside_tree() or busy or state.is_empty() or state.ended:
 		return
 	%WorldMap.envoy.hover = key
 	%WorldMap.envoy.queue_redraw()
-	%JourneyStatus.text = site_hints.get(key,"悬停查看代价 · 点击建筑派遣使者")
+	var hint = "悬停查看代价 · 点击建筑派遣使者"
+	var pin = %WorldMap.envoy.suggestion
+	if key=="barrier":
+		hint = "岸边基座 · 点击查看修复方案，不耗行动力"
+	elif pin=="altar" or key=="altar":
+		hint = "圣坛 · 先预览再立誓，不耗行动力"
+	elif pin in site_labels:
+		hint = "金圈 · " + site_labels[pin] + "\n点击建筑或行动卡执行，消耗 1 行动力"
+	if selected!=state.current:
+		hint = "正在查看邻城 · 行动仍由本城执行"
+	elif %WorldMap.world_scale<1.2 and key=="":
+		hint = "点击「定位本城」看清建筑，不耗行动力"
+	if site_hints.has(key) and (selected!=state.current or %WorldMap.world_scale<1.2):
+		hint = site_labels[key]+" · 点地图先靠近本城"
+		%JourneyStatus.text = hint
+	else:
+		%JourneyStatus.text = site_hints.get(key,hint)
+
+func pin_location(key: String) -> void:
+	%WorldMap.envoy.suggestion = key
+	%WorldMap.focus_home()
+	highlight("")
 
 func visit(key: String) -> void:
 	if busy or state.ended or %EchoDialog.visible:
@@ -221,12 +244,15 @@ func follow(target: String) -> void:
 	if selected != home.id:
 		select_city(home.id)
 	if target == "altar":
+		pin_location("altar")
 		%Tabs.current_tab = 1
 		%Tabs.get_child(1).scroll_vertical = 0
 		%Protections.get_child(0).grab_focus()
 		%Footer.text = "圣坛只容得下一条誓言。选一条预览，或写下自己的誓词。离任后仍会保留。"
 		return
 	if target == "diplomacy":
+		%WorldMap.envoy.suggestion = ""
+		highlight("")
 		%Tabs.current_tab = 2
 		if not %DiplomacyTarget.disabled:
 			%DiplomacyTarget.grab_focus()
@@ -235,6 +261,10 @@ func follow(target: String) -> void:
 	if target == "barrier":
 		var plan = Guidance.repair(rules,home)
 		%Advice.text = plan[0]
+		if home.barrier>=6:
+			%WorldMap.envoy.suggestion = ""
+			highlight("")
+			%Footer.text = "六座基座已经合拢。接下来可以补充物资，或到圣坛留下誓约。"
 		set_guide(home,plan[1])
 		target = plan[1]
 		if target == "altar":
@@ -243,6 +273,7 @@ func follow(target: String) -> void:
 	%Tabs.current_tab = 0
 	for card in %Actions.get_children():
 		if card.get_meta("action_id") == target and not card.disabled:
+			pin_location(target)
 			card.grab_focus()
 			%Tabs.get_child(0).ensure_control_visible.call_deferred(card)
 			%Footer.text = "已定位到「%s」。点击行动卡或岛上对应建筑会消耗 1 行动力。" % card.get_node("Margin/Content/Title").text
@@ -256,7 +287,7 @@ func set_guide(c: Dictionary, target: String) -> void:
 		var label = {"altar":"前往圣坛","diplomacy":"前往议和"}.get(target,"")
 		if label.is_empty():
 			label = Stories.action(c,rules.action_spec(c,target)).name
-		%Guide.text = label + "  ›"
+		%Guide.text = ("定位 · " if target in site_labels else "") + label + "  ›"
 		%Guide.tooltip_text = "定位到相应选项，不消耗行动力。"
 
 func render_mission(c: Dictionary) -> void:
@@ -538,6 +569,9 @@ func render(animate: bool = false) -> void:
 		%EndingCities.text = "  ·  ".join(summaries)
 	%WorldMap.locked = busy
 	%WorldMap.envoy.hover = ""
+	%WorldMap.envoy.suggestion = ""
+	if can_act and selected==state.current and state.turn<WorldRules.TENURE and guide_target!="diplomacy":
+		%WorldMap.envoy.suggestion = guide_target
 	%FastMode.visible = not state.ended
 	for control in [%RulesButton,%ZoomOut,%ZoomIn,%Overview,%FocusCity,%ReturnCity]:
 		control.disabled = busy

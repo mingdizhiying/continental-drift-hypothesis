@@ -4,6 +4,7 @@ var village
 var stop = "dock"
 var phase = ""
 var hover = ""
+var suggestion = ""
 var path = Curve2D.new()
 var progress = 0.0
 var fast = false
@@ -53,15 +54,23 @@ func _draw() -> void:
 		stride = sin(progress*length*0.52)
 		for i in range(int(progress*length)+5,int(length),6):
 			draw_circle(path.sample_baked(i),1.12,IVORY)
-	if hover in village.sites or phase=="work":
-		var key = stop if phase=="work" else hover
+	var key = hover if hover!="" else suggestion
+	if phase=="work":
+		key = stop
+	if key in village.sites or key=="altar" or phase=="work":
 		var target: Vector2 = village.sites.get(key,village.pier)
+		if key=="altar":
+			target = get_parent().relief.altar
 		draw_set_transform(target,0,Vector2(1,0.56))
 		draw_arc(Vector2.ZERO,11,0,TAU,40,INK,2.5,true)
 		draw_arc(Vector2.ZERO,11,0,TAU,40,HONEY,1.5,true)
 		draw_set_transform(Vector2.ZERO)
 		if phase=="work":
 			work(target)
+		elif hover=="" and key==suggestion:
+			var tip = target-Vector2(0,19)
+			for width in [3.8,2.1]:
+				draw_polyline([tip-Vector2(4,3),tip,tip+Vector2(4,-3)],INK if width>3 else HONEY,width,true)
 	draw_set_transform(p,0,Vector2(1,0.4))
 	draw_circle(Vector2.ZERO,5.2,Color("17294488"))
 	draw_set_transform(Vector2.ZERO)
