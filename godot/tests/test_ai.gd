@@ -29,6 +29,7 @@ func run() -> void:
 	game.config.fog_enabled = false
 	game.initial_seed = 123
 	root.add_child(game)
+	game.get_node("%FastMode").button_pressed = true
 	await process_frame
 	game.get_node("%AIEnabled").set_pressed_no_signal(true)
 	var client = game.get_node("%AIClient")

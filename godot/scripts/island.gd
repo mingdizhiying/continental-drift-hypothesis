@@ -2,10 +2,14 @@ extends Node2D
 ## All coast vertices come from the rules. Only the relief is in screen space.
 const GRASS = ["b7b95f", "70aa67", "83b994", "9699a2", "dbb85a", "75a697"]
 const ROOF = ["bd4926", "257565", "3679a2", "704c83", "b26b29", "476884"]
+const Settlement = preload("res://scripts/settlement.gd")
+var village = Settlement.new()
 var tiles: Array = []
 var edges: Array = []
 var index: int
 var lit: bool
+var city_id: String
+var opened: bool
 var shield: bool
 var chosen: bool
 var current: bool
@@ -41,12 +45,18 @@ func celebrate() -> void:
 func landmark_at(point: Vector2) -> String:
 	if not current or not details:
 		return ""
-	if point.distance_to(altar-Vector2(0,7)) <= 10:
-		return "altar"
+	var key = village.at(point)
+	var nearest = point.distance_to(village.hit(key)) if key != "" else INF
+	var distance = point.distance_to(altar-Vector2(0,7))
+	if distance <= 10 and distance <= nearest:
+		key = "altar"
+		nearest = distance
 	for base in bases:
-		if point.distance_to(base-Vector2(0,5)) <= 8:
-			return "barrier"
-	return ""
+		distance = point.distance_to(base-Vector2(0,5))
+		if distance <= 8 and distance <= nearest:
+			key = "barrier"
+			nearest = distance
+	return key
 
 func place_landmarks() -> void:
 	# Follow the actual shoreline. Sorting by polar angle would cross the
@@ -161,9 +171,12 @@ static func project(p: Vector2) -> Vector2:
 func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: bool) -> void:
 	if tiles.is_empty() or art_seed != hash(c.id + c.territory.shape):
 		altar_site = -1
+		village = Settlement.new()
 	tiles = polys
 	index = city_index % GRASS.size()
 	art_seed = hash(c.id + c.territory.shape)
+	city_id = c.id
+	opened = c.revealed
 	lit = c.get("beacon") != null
 	shield = c.barrier >= 6
 	progress = c.barrier
@@ -183,6 +196,7 @@ func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: 
 			if not shared:
 				edges.append([a,b])
 	place_landmarks()
+	village.layout(tiles,altar,bases)
 	queue_redraw()
 
 func poly(points: Array, color: Color) -> void:
@@ -265,7 +279,6 @@ func _draw() -> void:
 	rng.seed = art_seed
 	var ground = Color(GRASS[index]).lerp(Color("56405b"),damage)
 	var props: Array = []
-	var villages: Array[Vector2] = []
 	for tile in tiles:
 		var u: Vector2 = tile[1]-tile[0]
 		var v: Vector2 = tile[3]-tile[0]
@@ -274,28 +287,18 @@ func _draw() -> void:
 		for j in 80:
 			var point: Vector2 = tile[0]+u*rng.randf_range(0.04,0.96)+v*rng.randf_range(0.04,0.96)
 			oval(point,rng.randf_range(0.45,2.4),rng.randf_range(0.25,0.85),Color("fff7a745") if j%2 else Color("4c692d36"))
-		var field: Vector2 = mid-u*0.38-v*0.37
-		poly([field,field+u*0.29,field+u*0.29+v*0.32,field+v*0.32],Color("c18b44"))
-		for j in 6:
-			var a: Vector2 = field+v*(0.025+0.05*j)
-			draw_line(a,a+u*0.29,Color("f5ce66"),1.35,true)
-		villages.append(mid)
 		for j in 16:
 			var point: Vector2 = mid+u*rng.randf_range(-0.43,0.43)+v*rng.randf_range(-0.43,0.43)
 			var scale_prop = rng.randf_range(6.0,14.0)
 			if (point*Vector2(1,1.72)).length() < 17 or (point-mid).length()<9 or point.distance_to(altar)<10:
 				continue
+			if village.sites.values().any(func(site): return point.distance_to(site)<11):
+				continue
 			props.append([point, "pine" if j%5 else "stone",scale_prop])
-		if mid.length()>12:
-			props.append([mid,"house",0.93])
-	for i in 4:
-		for j in range(i):
-			var common = 0
-			for v in tiles[i]:
-				if tiles[j].has(v):
-					common += 1
-			if common == 2:
-				draw_line(villages[i],villages[j],Color("ead39c"),2.25,true)
+	if damage < 1.0:
+		village.draw_roads(self)
+	for key in village.sites:
+		props.append([village.sites[key],"site",key])
 	for edge in edges:
 		draw_line(edge[0],edge[1],Color("ffe293") if chosen else Color("e4d494"),1.12,true)
 	props.append([Vector2.ZERO,"town",1])
@@ -311,12 +314,11 @@ func _draw() -> void:
 				else:
 					pine(item[0],item[2],(Color("398451") if index != 0 else Color("567739")).lerp(Color("493650"),damage))
 			"stone": rock(item[0],item[2]*0.46)
-			"house":
-				if damage >= 0.65 and rng.randf() < damage * 0.55:
+			"site":
+				if damage >= 1.0:
 					rock(item[0],6)
-					rock(item[0]+Vector2(4,1),3)
 				else:
-					cottage(item[0],item[2],Color(ROOF[index]).lerp(Color("514355"),damage))
+					village.draw_site(self,item[2],Color(ROOF[index]))
 			"town":
 				if damage >= 1.0:
 					rock(Vector2.ZERO,12)

@@ -11,6 +11,8 @@ var state: Dictionary
 var selected: String
 var pending: Dictionary = {}
 var busy = false
+var site_labels = {}
+var site_hints = {}
 var city_buttons: Dictionary = {}
 var ending_revealed = false
 var last_turn_status = "本轮使用本地规则模拟。"
@@ -26,6 +28,8 @@ func _ready() -> void:
 		var button: Button = %Actions.get_child(i)
 		button.set_meta("action_id", action.id)
 		button.pressed.connect(perform.bind(action.id))
+		button.mouse_entered.connect(highlight.bind(action.id))
+		button.mouse_exited.connect(highlight.bind(""))
 	var samples = {"anchor":"固定位置","food":"守护粮食","peace":"守护安定","trade":"守护繁荣","ecology":"守护生态"}
 	for key in samples:
 		var choice = Button.new()
@@ -50,7 +54,9 @@ func _ready() -> void:
 		%CityTabs.add_child(button)
 		city_buttons[c.id] = button
 	%WorldMap.city_selected.connect(select_city)
-	%WorldMap.landmark_selected.connect(follow)
+	%WorldMap.landmark_selected.connect(visit)
+	%WorldMap.pointing.connect(highlight)
+	%FastMode.toggled.connect(func(on): %WorldMap.envoy.fast = on)
 	%Guide.pressed.connect(func(): follow(guide_target))
 	%BarrierStatus.pressed.connect(follow.bind("barrier"))
 	%Altar.pressed.connect(follow.bind("altar"))
@@ -123,6 +129,7 @@ func reset_world() -> void:
 	if busy:
 		return
 	letters.clear()
+	%WorldMap.envoy.stop = "dock"
 	state = rules.initial(initial_seed)
 	ending_revealed = false
 	last_turn_status = "本轮使用本地规则模拟。"
@@ -141,6 +148,32 @@ func reset_world() -> void:
 	%AIStatus.text = "新世界已生成。" + ("真实 AI 模式；请求失败时回退本地模拟。" if %AIEnabled.button_pressed else "当前使用本地模拟。")
 	render(false)
 	%WorldMap.overview()
+
+func highlight(key: String) -> void:
+	if is_queued_for_deletion() or not is_inside_tree() or busy or state.is_empty() or state.ended:
+		return
+	%WorldMap.envoy.hover = key
+	%WorldMap.envoy.queue_redraw()
+	%JourneyStatus.text = site_hints.get(key,"悬停查看代价 · 点击建筑派遣使者")
+
+func visit(key: String) -> void:
+	if busy or state.ended or %EchoDialog.visible:
+		return
+	if not site_labels.has(key):
+		follow(key)
+		return
+	# Small silhouettes in the full archipelago view are for navigation.
+	if %WorldMap.world_scale < 1.2 or selected != state.current:
+		select_city(state.current)
+		%WorldMap.focus_home()
+		%Footer.text = "已靠近本城。点击建筑派遣使者，每次花费 1 行动力。"
+		return
+	var c = WorldRules.city(state,state.current)
+	var reason = CityEconomy.block(c,rules.action_spec(c,key))
+	if not reason.is_empty():
+		%Footer.text = site_labels[key] + " · " + reason
+		return
+	perform(key)
 
 func select_city(id: String) -> void:
 	if busy or %EchoDialog.visible:
@@ -180,7 +213,7 @@ func follow(target: String) -> void:
 		if card.get_meta("action_id") == target and not card.disabled:
 			card.grab_focus()
 			%Tabs.get_child(0).ensure_control_visible.call_deferred(card)
-			%Footer.text = "已定位到「%s」。点击行动卡才会消耗 1 行动力。" % card.get_node("Margin/Content/Title").text
+			%Footer.text = "已定位到「%s」。点击行动卡或岛上对应建筑会消耗 1 行动力。" % card.get_node("Margin/Content/Title").text
 			return
 
 func set_guide(c: Dictionary, target: String) -> void:
@@ -338,7 +371,12 @@ func render(animate: bool = false) -> void:
 		var spec = rules.action_spec(c, button.get_meta("action_id"))
 		var blocked = CityEconomy.block(c, spec)
 		spec.progress = c.barrier
-		button.configure(Stories.action(c,spec), blocked, can_act)
+		var local_action = Stories.action(c,spec)
+		button.configure(local_action, blocked, can_act)
+		site_labels[spec.id] = local_action.name
+		var cost = CityEconomy.describe(spec.cost,"−") if not spec.cost.is_empty() else "无需物资"
+		site_hints[spec.id] = local_action.name + " · " + ("行动力−1\n" + cost if blocked.is_empty() else blocked.split("，")[0])
+		%WorldMap.tips[spec.id] = local_action.name + " · " + button.tooltip_text
 	for button in %LegacyLaws.get_children() + %Protections.get_children():
 		button.disabled = not can_act
 	render_mission(c)
@@ -386,7 +424,14 @@ func render(animate: bool = false) -> void:
 		for entry in state.ending.get("barriers", []):
 			summaries.append("%s：%s（%d/6）" % [entry.city, entry.title, entry.barrier])
 		%EndingCities.text = "  ·  ".join(summaries)
+	%WorldMap.locked = busy
+	%WorldMap.envoy.hover = ""
+	%FastMode.visible = not state.ended
+	for control in [%RulesButton,%ZoomOut,%ZoomIn,%Overview,%FocusCity,%ReturnCity]:
+		control.disabled = busy
+	%JourneyStatus.text = ""
 	%WorldMap.update_world(state, selected, config, animate)
+	highlight("")
 
 func light_beacon() -> void:
 	if busy or state.ended or %EchoDialog.visible:
@@ -460,10 +505,28 @@ func confirm_oath() -> void:
 	%OathInput.text = ""
 	render()
 
+func dispatch_envoy(action: String, leaving: bool) -> void:
+	var map = %WorldMap
+	var actor = map.envoy
+	if not actor.fast:
+		map.focus_home()
+	var label = site_labels.get(action,"送出休战书")
+	var place = actor.village.FIELDS[state.current] if action=="farm" else actor.village.NAMES[action]
+	%JourneyStatus.text = "使者前往" + place + " · " + label
+	await actor.walk(action)
+	%JourneyStatus.text = label + " · " + actor.village.WORK[action]
+	await actor.play("work",0.56)
+	if leaving:
+		%JourneyStatus.text = "任期已满 · 使者返回码头"
+		await actor.walk("dock")
+		%JourneyStatus.text = "解缆启航"
+		await actor.play("depart",0.58)
+
 func perform(action: String, target_id: String = "") -> void:
 	if busy or state.ended or %EchoDialog.visible:
 		return
 	busy = true
+	selected = state.current
 	clear_pending()
 	render()
 	var before = state
@@ -498,16 +561,26 @@ func perform(action: String, target_id: String = "") -> void:
 			resolution_notes.append(%AIStatus.text)
 		%AIStatus.text = "\n".join(resolution_notes)
 	last_turn_status = "\n".join(resolution_notes) if not resolution_notes.is_empty() else "本轮使用本地规则模拟。"
+	var leaving = next.current != before.current
+	await dispatch_envoy(action,leaving)
 	%Footer.text = last_turn_status.replace("\n", " ") if %AIEnabled.button_pressed else "第%d轮的来信已收进航记。" % next.turn
 	letters[next.turn] = Stories.dispatch(config,before,next)
-	if next.current != before.current:
+	if leaving:
 		%OathInput.text = ""
 		%Tabs.current_tab = 0
 		%Tabs.get_child(0).scroll_vertical = 0
 	state = next
 	selected = state.current
+	if not %WorldMap.envoy.fast:
+		render(not leaving)
+		if leaving:
+			%WorldMap.focus_home()
+			%JourneyStatus.text = "靠岸 · " + WorldRules.city(state,state.current).name
+			await %WorldMap.envoy.play("arrive",0.58)
+		else:
+			await %WorldMap.envoy.play("settle",0.44)
 	busy = false
-	render(true)
+	render()
 	open_echo()
 
 func open_echo() -> void:
@@ -622,7 +695,7 @@ func show_ending() -> void:
 	%EndingDialog.popup_centered(Vector2i(minf(800, bounds.x - 48), minf(680, bounds.y - 48)))
 
 func show_rules() -> void:
-	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
+	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n点击本城建筑或右侧行动卡派遣使者。缩至远景时先点建筑靠近，再点一次执行。快速模式可跳过演出。每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
 	text += "[color=#e2bd79]抵御混沌[/color]\n1–15轮初潮，16–30轮每三轮侵蚀一次，31–45轮每两轮一次，46–60轮每轮一次。每期首轮开始，未完成屏障的城市每次损失%d生态。生态誓约可以抑制损失，灯塔只能驱散迷雾。\n第60轮只看屏障达到6/6的城市数。无城获救为长夜，部分获救为孤光，全部获救为共誓。所有未受庇护的城市都将衰败。\n\n" % config.erosion_loss
 	var home = WorldRules.city(state,state.current)
 	text += "%s · 当前誓约下的收支\n" % escape_bb(home.name)

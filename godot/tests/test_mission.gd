@@ -119,6 +119,7 @@ func run() -> void:
 	var game = load("res://scenes/main.tscn").instantiate()
 	game.initial_seed = 123
 	root.add_child(game)
+	game.get_node("%FastMode").button_pressed = true
 	for i in 5:
 		await process_frame
 	var map = game.get_node("%WorldMap")

@@ -81,6 +81,7 @@ func run() -> void:
 	game.config.fog_enabled = false
 	game.initial_seed = 123
 	root.add_child(game)
+	game.get_node("%FastMode").button_pressed = true
 	game.get_node("%EchoDialog").visibility_changed.connect(func():
 		if game.get_node("%EchoDialog").visible:
 			echo_count += 1)

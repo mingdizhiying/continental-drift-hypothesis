@@ -18,7 +18,7 @@ func present(state: Dictionary, bounds: Vector2, resolution: String, fog_enabled
 	title = "第 %02d 轮　·　%s来信" % [state.turn,c.name]
 	var button = get_ok_button()
 	button.theme_type_variation = &"GoldButton"
-	button.text = "翻开群岛终章" if state.ended else ("启航去" + note.destination if leaving else "回到" + c.name)
+	button.text = "翻开群岛终章" if state.ended else ("走进" + note.destination if leaving else "回到" + c.name)
 	%InteractionToggle.set_pressed_no_signal(false)
 	%InteractionToggle.text = "附页  ·  收支与各城往来  ▸"
 	%InteractionSummary.hide()

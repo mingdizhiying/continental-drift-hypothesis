@@ -1,4 +1,8 @@
 extends Control
+signal pointing(target: String)
+var envoy = preload("res://scripts/envoy.gd").new()
+var tips = {}
+var locked = false
 signal landmark_selected(target: String)
 signal city_selected(id: String)
 const CITY_SCENE = preload("res://scenes/city_view.tscn")
@@ -26,6 +30,7 @@ func _ready() -> void:
 	overlap_layer.z_index = 10
 	$World.add_child(overlap_layer)
 	resized.connect(reframe)
+	mouse_exited.connect(func(): point_at(""))
 
 func frame_rect() -> Rect2:
 	if frame_area and frame_area.size.y > 5:
@@ -100,6 +105,9 @@ func _refresh_layers() -> void:
 		var point: Vector2 = view.position*world_scale+origin
 		var bounds = Rect2(point,Vector2.ZERO)
 		if vision.full.has(id):
+			if id == state.current and not state.ended:
+				var boat = point+view.relief.village.berth*world_scale
+				occupied.append(Rect2(boat-Vector2(15,26)*world_scale,Vector2(30,36)*world_scale))
 			islands.append(view.position)
 			for tile in view.plates:
 				for p in tile.polygon:
@@ -156,8 +164,15 @@ func landmark_at(point: Vector2) -> String:
 			return ""
 	return view.relief.landmark_at(where-view.position)
 
+func point_at(mark: String) -> void:
+	mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if mark != "" else Control.CURSOR_MOVE
+	tooltip_text = tips.get(mark,{"altar":"誓约圣坛 · 查看守护与律法","barrier":"圣光基座 · 查看修复与备料"}.get(mark,""))
+	if mark in tips and (world_scale < 1.2 or views[state.current].z_index != 3):
+		tooltip_text = "点击靠近本城，不耗行动力。\n" + tooltip_text
+	pointing.emit(mark)
+
 func _gui_input(event: InputEvent) -> void:
-	if state.is_empty():
+	if state.is_empty() or locked:
 		return
 	if event is InputEventMouseButton:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
@@ -165,6 +180,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 		elif event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]:
 			if event.pressed:
+				point_at("")
 				pressed_at = event.position
 				held_button = event.button_index
 				dragging = false
@@ -186,9 +202,7 @@ func _gui_input(event: InputEvent) -> void:
 						city_selected.emit(hit)
 			accept_event()
 	elif event is InputEventMouseMotion and held_button == 0:
-		var mark = landmark_at(event.position)
-		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if mark != "" else Control.CURSOR_MOVE
-		tooltip_text = {"altar":"誓约圣坛 · 查看守护与律法","barrier":"圣光基座 · 查看修复与备料"}.get(mark,"")
+		point_at(landmark_at(event.position))
 	elif event is InputEventMouseMotion and held_button != 0:
 		if dragging or pressed_at.distance_to(event.position)>5:
 			dragging = true
@@ -239,6 +253,12 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 		else:
 			view.position = destination
 		view.z_index = 3 if c.id == selected else 1
+	envoy.arrive_at(views[s.current])
+	envoy.visible = not s.ended
+	if locked:
+		held_button = 0
+		dragging = false
+		point_at("")
 	for child in overlap_layer.get_children():
 		child.hide()
 		child.queue_free()
