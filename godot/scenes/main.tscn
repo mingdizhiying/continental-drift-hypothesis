@@ -144,7 +144,7 @@ text = "行动力  6 / 6"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-text = "最近下一站  苔原城"
+text = "已访 1/6 城  ·  下一站启航时揭晓"
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout"]
 mouse_filter = 2
@@ -629,7 +629,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Muted"
 autowrap_mode = 2
-text = "每行动推进一轮 · 每六轮迁往最近的其他城市 · 立誓不推进时间 · 第六十轮结算"
+text = "每行动推进一轮 · 每六轮启航，先访遍六城再就近回访 · 立誓不推进时间 · 第六十轮结算"
 
 [node name="AIClient" type="Node" parent="."]
 unique_name_in_owner = true

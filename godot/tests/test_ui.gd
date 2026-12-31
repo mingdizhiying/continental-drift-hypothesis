@@ -150,6 +150,8 @@ func run() -> void:
 	var exported = JSON.parse_string(FileAccess.get_file_as_string(export_path))
 	check(exported.turn == 6 and exported.letters.size() == 6 and exported.letters[-1].destination == WorldRules.city(game.state,game.state.current).name and exported.seed == 123 and exported.has("truces") and exported.history.size() == game.state.history.size(), "Incomplete export")
 	await create_timer(0.4).timeout
+	check(game.get_node("%Next").text.contains(WorldRules.destination(game.state).name), "Full view preview ignored first visits")
+	check(game.get_node("%Next").text.contains("预计初访"),"First circuit missing from preview")
 	await capture("turn-06")
 	var saved = game.state.duplicate(true)
 	for c in game.state.cities:
@@ -165,6 +167,10 @@ func run() -> void:
 	game.render(false)
 	for i in 54:
 		await action("observe", i < 53)
+		if game.state.turn == 30:
+			check(game.get_node("%Next").text.contains("预计回访"),"Full view missing return phase")
+		if game.state.turn == 54:
+			check(game.get_node("%Next").text.contains("最后一任"),"Final term should not predict a transfer")
 	check(game.state.ended and game.state.turn == 60, "UI could not finish 60 rounds")
 	check(game.state.history.filter(func(h): return h.kind == "屏障结果").size() == 10 and game.state.ending.barriers.size() == 6, "Ending evidence missing")
 	check(dialog.visible and not game.get_node("%EndingPanel").visible and not game.get_node("%EndingDialog").visible, "Ending shown before final echo closes")

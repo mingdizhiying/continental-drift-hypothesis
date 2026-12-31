@@ -70,20 +70,25 @@ static func city(s: Dictionary, id: String) -> Dictionary:
 static func distance(a: Dictionary, b: Dictionary) -> float:
 	return sqrt(pow(a.x - b.x, 2) + pow(a.y - b.y, 2))
 
-static func nearest(s: Dictionary, id: String = "") -> Dictionary:
+# Geography drives local events even when that neighbor has already been visited.
+static func nearest(s: Dictionary, id: String = "", exclude: Array = []) -> Dictionary:
 	if id.is_empty():
 		id = s.current
 	var from = city(s, id)
 	var best: Dictionary = {}
 	var best_distance = INF
 	for c in s.cities:
-		if c.id == id:
+		if c.id == id or c.id in exclude:
 			continue
 		var d = distance(from, c)
 		if d < best_distance or (d == best_distance and str(c.id) < str(best.id)):
 			best = c
 			best_distance = d
 	return best
+
+static func destination(s: Dictionary) -> Dictionary:
+	var unvisited = nearest(s, s.current, s.visited)
+	return nearest(s) if unvisited.is_empty() else unvisited
 
 static func connections(s: Dictionary) -> Array:
 	var links: Array = []
@@ -337,12 +342,13 @@ func advance(state: Dictionary, action: String, target_id: String = "") -> Dicti
 		s.ended = true
 		s.ending = local_ending(s)
 	elif s.turn % TENURE == 0:
-		var next = nearest(s)
+		var next = destination(s)
+		var first_visit = not s.visited.has(next.id)
 		s.current = next.id
 		next.visits += 1
-		if not s.visited.has(next.id):
+		if first_visit:
 			s.visited.append(next.id)
-		log_entry(s, "迁城", "六轮任期结束：离开%s，前往最近的%s（距离%d）。旧城誓约继续生效。" % [current.name, next.name, int(floor(distance(current, next) + 0.5))])
+		log_entry(s, "迁城", "六轮任期结束，离开%s，%s%s（距离%d）。旧城誓约继续生效。" % [current.name, "初访" if first_visit else "重返", next.name, int(floor(distance(current, next) + 0.5))])
 	return s
 
 func action_spec(c: Dictionary, action: String) -> Dictionary:

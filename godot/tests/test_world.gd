@@ -21,8 +21,8 @@ func frame(s: Dictionary) -> Dictionary:
 		"seed": s.seed, "truces": s.truces,
 		"historyTail": s.history.filter(func(h): return not h.has("cities")).slice(-5), "ending": s.ending}
 
-# Compare the pinned web simulation with erosion disabled. Only the narrative
-# labels and the old prosperity-based finale were intentionally superseded.
+# The reference adapter applies the Godot transfer policy after web turns.
+# Disable erosion and omit the old narrative labels and prosperity finale.
 func comparable(value: Dictionary) -> Dictionary:
 	var result = value.duplicate(true)
 	for c in result.cities:

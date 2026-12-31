@@ -1,5 +1,24 @@
 import {mkdir, writeFile} from 'node:fs/promises';
-import {initial, advance, parseOath, setOath, applyAiTurn} from './web-baseline/world.js';
+import {initial, advance as webAdvance, nearest, distance, TENURE, parseOath, setOath, applyAiTurn} from './web-baseline/world.js';
+
+// Keep the pinned web engine untouched. After it resolves the world, adapt
+// only the transfer so subsequent actions use the same city as in Godot.
+function advance(before, action, targetId) {
+  const s = webAdvance(before, action, targetId);
+  if (s.ended || s.turn % TENURE !== 0) return s;
+  const home = s.cities.find(c => c.id === before.current);
+  const fresh = s.cities.filter(c => !before.visited.includes(c.id));
+  const next = nearest({current:home.id, cities:fresh.length ? [home, ...fresh] : s.cities});
+  const webChoice = s.cities.find(c => c.id === s.current);
+  webChoice.visits--;
+  next.visits++;
+  s.current = next.id;
+  s.visited = fresh.length ? [...before.visited, next.id] : [...before.visited];
+  const entry = s.history.at(-1);
+  if (entry.kind !== '迁城') throw new Error('Missing web transfer record');
+  entry.text = `六轮任期结束，离开${home.name}，${fresh.length ? '初访' : '重返'}${next.name}（距离${Math.round(distance(home,next))}）。旧城誓约继续生效。`;
+  return s;
+}
 
 const scenarios = [];
 function frame(s) {

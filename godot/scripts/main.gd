@@ -207,10 +207,18 @@ func render_mission(c: Dictionary) -> void:
 	%Tenure.text = "行动力  " + "◆".repeat(left) + "◇".repeat(6-left) + "   %d/6" % left
 	%Tenure.modulate = Color("ffab78") if left == 1 else Color("9be4d4")
 	%Tenure.tooltip_text = "一次行动推进一轮，每六轮迁城。点灯、立誓和查看不耗行动力。"
-	if left == 1:
-		%Next.text = "最后一次行动后迎来终潮" if turn == 60 else "最后一次行动后启航"
+	%Next.tooltip_text = "前六次驻守各到一城，之后就近回访。航向按当前距离预估，启航时按漂移后的距离确定。"
 	if state.ended:
 		%Next.text = "航程结束"
+	elif state.turn >= WorldRules.LIMIT - WorldRules.TENURE:
+		%Next.text = "最后一次行动后迎来终潮" if left == 1 else "最后一任  ·  本城迎接终潮"
+	else:
+		var exploring = state.visited.size() < state.cities.size()
+		var route = "已访 %d/%d 城" % [state.visited.size(), state.cities.size()] if exploring else "六城已访"
+		var hint = "下一站启航时揭晓" if exploring else "就近回访"
+		if WorldVision.full_view(state,config.fog_enabled):
+			hint = ("预计初访" if exploring else "预计回访") + WorldRules.destination(state).name
+		%Next.text = "最后一次行动后启航" if left == 1 else route + "  ·  " + hint
 	var status = "已庇护" if c.barrier >= 6 else ("已衰败" if state.ended else "还差%d座" % (6-c.barrier))
 	%BarrierStatus.text = "屏障  %d/6  ·  %s  ›" % [c.barrier,status]
 	%BarrierStatus.tooltip_text = "六座基座全部点亮才能抵御混沌。离任时保留进度。点击定位修复或备料。"
@@ -307,9 +315,6 @@ func render(animate: bool = false) -> void:
 			report += "\n商船正往返于%s和%s之间。" % [c.name,other.name]
 		%ReportText.text = report
 		%ReturnCity.text = "回到" + c.name
-	%Next.text = "世界已结算" if state.ended else "最近下一站  " + WorldRules.nearest(state).name
-	if config.fog_enabled and not vision.global and not state.ended:
-		%Next.text = "六轮一任  ·  下一站启航时揭晓"
 	%CityName.text = c.name
 	%CityName.add_theme_color_override("font_color",Color(local.color))
 	%CityDescription.text = local.arrival if c.visits == 1 else local.get("return")
@@ -617,7 +622,7 @@ func show_ending() -> void:
 	%EndingDialog.popup_centered(Vector2i(minf(800, bounds.x - 48), minf(680, bounds.y - 48)))
 
 func show_rules() -> void:
-	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮按城市中心距离迁往最近的其他城市，允许返回旧城，第六十轮结算。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
+	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
 	text += "[color=#e2bd79]抵御混沌[/color]\n1–15轮初潮，16–30轮每三轮侵蚀一次，31–45轮每两轮一次，46–60轮每轮一次。每期首轮开始，未完成屏障的城市每次损失%d生态。生态誓约可以抑制损失，灯塔只能驱散迷雾。\n第60轮只看屏障达到6/6的城市数。无城获救为长夜，部分获救为孤光，全部获救为共誓。所有未受庇护的城市都将衰败。\n\n" % config.erosion_loss
 	var home = WorldRules.city(state,state.current)
 	text += "%s · 当前誓约下的收支\n" % escape_bb(home.name)
@@ -632,7 +637,7 @@ func show_rules() -> void:
 	for e in config.events:
 		text += "%s：%s；%s。\n" % [escape_bb(e.title), escape_bb(e.condition), "可重复" if e.repeat else "每城最多一次"]
 	text += "\n[color=#e2bd79]领地关系、外交与 AI[/color]\n每格64单位，按旋转多边形的实际重叠面积和边界间距判断关系。重叠争夺双方粮食、安定和繁荣；未重叠且间距不超过一格时贸易，远离所有领地时隔绝。贸易每城每轮合计封顶4粮食、8繁荣。\n外交调停需8繁荣并推进一轮，选择当前重叠且未休战的其他城市；从本轮起休战三轮，双方不争夺、不贸易，与第三城互动照常。\n默认完整离线运行。真实 AI 需启动 tools/godot-proxy.mjs，密钥只保存在代理端；请求失败会明确回退。\n\n[color=#e2bd79]进度与导出[/color]\n导出 JSON 包含种子、领地形状/角度/角速度、外交协议、支付成本、任期结果、全部行动和逐轮快照。关闭或重开世界会清空进度，暂不支持读档。"
-	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾不会阻止世界继续演化或最近城市迁移。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留。最近的城市会随漂移变化，适时点灯或立下不动之誓有助于改变航线，抵达更多岛屿，不能重复付费点亮。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
+	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾只影响视野，不影响迁城。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留。每城只可点亮一次。固定位置会影响城市间距离，可能改变初访顺序和回访路线。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
 	%RulesDialog.get_node("Content").text = "[color=#e2bd79]海图操作[/color]\n滚轮以指针为中心缩放，按住左键或中键拖动。点击岛屿或城名在海图上查看情报。右栏始终治理当前驻守的城市。全景仅展示当前可见的城市，定位本城可回到治理城市。\n\n" + text
 	var bounds = get_viewport_rect().size
 	%RulesDialog.popup_centered(Vector2i(minf(780, bounds.x - 48), minf(680, bounds.y - 48)))

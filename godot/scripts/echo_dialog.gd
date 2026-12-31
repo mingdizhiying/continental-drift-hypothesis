@@ -67,7 +67,7 @@ func present(state: Dictionary, bounds: Vector2, resolution: String, fog_enabled
 		body += "\n[color=#e6c58a]六轮任期结束　·　%s　屏障 %d/6[/color]\n%s\n" % [result.title,result.barrier,escaped(Stories.fate(c,result.title) if not state.ended else "潮水退了。翻开航记的最后一页，看看哪些城还亮着灯。")]
 		appendix.append("离任时　安定 %d　粮食 %d　繁荣 %d　生态 %d" % [result.peace,result.food,result.trade,result.ecology])
 		if leaving:
-			body += "\n[color=#e6c58a]下一站　%s[/color]　%s" % [escaped(note.destination),escaped(note.arrival)]
+			body += "\n[color=#e6c58a]下一站　%s%s[/color]　%s" % ["初访" if note.first_visit else "重返",escaped(note.destination),escaped(note.arrival)]
 		else:
 			body += "\n六十轮的航程到此结束。六座城的信，已按日期装订成册。"
 	for line in WorldVision.interactions_for_player(state,fog_enabled):

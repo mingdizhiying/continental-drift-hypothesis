@@ -37,8 +37,49 @@ func click(point: Vector2) -> void:
 	mouse(point,MOUSE_BUTTON_LEFT,true)
 	mouse(point,MOUSE_BUTTON_LEFT,false)
 
+func check_route(rules: WorldRules) -> void:
+	# The closest city is already visited and overlaps home. The two nearest
+	# unvisited candidates tie, so their stable IDs break the tie.
+	var tied = rules.initial(123)
+	tied.visited.append("grove")
+	for i in tied.cities.size():
+		tied.cities[i].x = [400,400,410,390,450,460][i]
+		tied.cities[i].y = 300
+	tied.cities[1].peace = 15
+	check(WorldRules.destination(tied).id == "archive", "Tied unvisited candidates")
+	check(WorldRules.event_matches("refugees",tied.cities[0],tied), "Migration priority changed local events")
+	for seed_value in [0,2,123,4294967295]:
+		var s = rules.initial(seed_value)
+		var route = [s.current]
+		for turn in range(1,61):
+			var from_id = s.current
+			s = rules.advance(s,"observe")
+			if turn % 6 != 0 or turn == 60:
+				check(s.current == from_id,"Unexpected mid-term or final migration")
+				continue
+			var from = WorldRules.city(s,from_id)
+			var next = WorldRules.city(s,s.current)
+			check(next.id != from.id, "Returned to the departure city")
+			if turn <= 30:
+				check(next.id not in route and next.visits == 1,"Repeated city before completing circuit")
+			else:
+				check(next.id in route and next.visits >= 2,"Missing return visit")
+			for candidate in s.cities:
+				if candidate.id == from_id or (turn <= 30 and candidate.id in route):
+					continue
+				check(WorldRules.distance(from,next) <= WorldRules.distance(from,candidate),"Skipped closer eligible destination")
+			route.append(s.current)
+			if turn == 30:
+				check(s.visited == route and s.cities.all(func(c): return c.visits == 1),"First circuit incomplete")
+			if turn == 36:
+				check(s.cities.all(func(c): return c.barrierResults.size() == 1),"Missing full six-round tenure")
+		check(s.visited == route.slice(0,6) and route.size() == 10 and s.ended,"Bad route history")
+		check(s.history.filter(func(h): return h.kind == "迁城").size() == 9,"Wrong number of transfers")
+		print("Route ",seed_value," · ",route)
+
 func check_rules() -> void:
 	var rules = WorldRules.new()
+	check_route(rules)
 	var s = rules.initial(2)
 	for i in 7:
 		for j in 6:
@@ -142,7 +183,12 @@ func run() -> void:
 		if i == 4:
 			map.focus_home()
 			await capture("dome")
+		if i == 29:
+			check(game.state.visited.size() == 6 and game.letters[30].first_visit, "Beacon route skipped a city")
+			check(game.get_node("%Next").text.contains("就近回访"), "Return phase missing")
+			await capture("first-circuit")
 		if i == 35:
+			check(not game.letters[36].first_visit, "Letter describes revisit as a first visit")
 			map.focus_home()
 			await capture("erosion")
 		if i == 45:

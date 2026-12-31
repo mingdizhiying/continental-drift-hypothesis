@@ -237,6 +237,7 @@ static func dispatch(config: WorldConfig, before: Dictionary, after: Dictionary)
 	if after.current != order.city:
 		var next = WorldRules.city(after,after.current)
 		note.destination = next.name
+		note.first_visit = next.visits == 1
 		note.arrival = port(next).arrival if next.visits == 1 else port(next).get("return")
 	return note
 
@@ -262,5 +263,5 @@ static func history_line(entry: Dictionary, notes: Dictionary) -> String:
 		if entry.kind == "屏障结果":
 			return "%s · %s　屏障 %d/6，安定 %d，粮食 %d。" % [note.city,entry.result.title,entry.result.barrier,entry.result.peace,entry.result.food]
 		if entry.kind == "迁城":
-			return "从%s启航，抵达%s。%s" % [note.city,note.destination,note.arrival]
+			return "从%s启航，%s%s。%s" % [note.city,"初访" if note.first_visit else "重返",note.destination,note.arrival]
 	return entry.text
