@@ -541,7 +541,11 @@ func dispatch_envoy(action: String, leaving: bool) -> void:
 		%JourneyStatus.text = "任期已满 · 使者返回码头"
 		await actor.walk("dock")
 		%JourneyStatus.text = "解缆启航"
-		await actor.play("depart",0.58)
+		if not actor.fast:
+			await map.passage.sail("depart",0.62)
+			if not actor.fast:
+				%JourneyStatus.text = "穿过雾海 · 顺风前行"
+				await map.passage.sail("crossing",1.36)
 
 func perform(action: String, target_id: String = "") -> void:
 	if busy or state.ended or %EchoDialog.visible:
@@ -597,7 +601,7 @@ func perform(action: String, target_id: String = "") -> void:
 		if leaving:
 			%WorldMap.focus_home()
 			%JourneyStatus.text = "靠岸 · " + WorldRules.city(state,state.current).name
-			await %WorldMap.envoy.play("arrive",0.58)
+			await %WorldMap.passage.sail("arrive",0.72)
 		else:
 			await %WorldMap.envoy.play("settle",0.44)
 	busy = false

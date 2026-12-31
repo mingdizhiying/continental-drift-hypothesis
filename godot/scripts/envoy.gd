@@ -44,11 +44,7 @@ func walk(destination: String) -> void:
 func _draw() -> void:
 	if not village:
 		return
-	var sailing = phase in ["depart","arrive"]
-	var distance = (progress if phase == "depart" else 1.0-progress) if sailing else 0.0
-	boat(village.berth+village.offshore*distance*72,distance)
-	if sailing:
-		return
+	draw_ship(self,village.berth,village.offshore)
 	var p: Vector2 = village.stops[stop]
 	var stride = 0.0
 	if phase == "walk":
@@ -97,15 +93,14 @@ func work(p: Vector2) -> void:
 		draw_line(spot,spot+vector*3,Color(tint,arc),1.9,true)
 		draw_circle(spot,arc*1.35,Color(IVORY,arc))
 
-func boat(p: Vector2, distance: float) -> void:
-	var alpha = minf(1,(1-distance)*3)
-	draw_set_transform(p)
+static func draw_ship(canvas: Node2D, p: Vector2, direction: Vector2, zoom: float = 1.0, roll: float = 0.0) -> void:
+	canvas.draw_set_transform(p,roll,Vector2.ONE*zoom)
 	for i in 3:
-		draw_arc(Vector2(0,-3)-village.offshore*i*5,11-i,0.48,2.66,24,Color(IVORY,alpha*0.55),1,true)
-	draw_colored_polygon([Vector2(-13,-5),Vector2(14,-6),Vector2(6,2),Vector2(-8,2)],Color(INK,alpha))
-	draw_line(Vector2(-11,-4),Vector2(12,-5),Color(HONEY,alpha),1.6,true)
-	draw_line(Vector2(0,-5),Vector2(0,-24),Color(INK,alpha),1.3,true)
-	draw_colored_polygon([Vector2(-1,-22),Vector2(-10,-8),Vector2(-1,-7)],Color(IVORY,alpha))
-	draw_colored_polygon([Vector2(1,-20),Vector2(10,-8),Vector2(1,-8)],Color("e78a49",alpha))
-	draw_colored_polygon([Vector2(0,-25),Vector2(8,-23),Vector2(0,-21)],Color(HONEY,alpha))
-	draw_set_transform(Vector2.ZERO)
+		canvas.draw_arc(Vector2(0,-3)-direction*i*5,11-i,0.48,2.66,24,Color(IVORY,0.55),1,true)
+	canvas.draw_colored_polygon([Vector2(-13,-5),Vector2(14,-6),Vector2(6,2),Vector2(-8,2)],INK)
+	canvas.draw_line(Vector2(-11,-4),Vector2(12,-5),HONEY,1.6,true)
+	canvas.draw_line(Vector2(0,-5),Vector2(0,-24),INK,1.3,true)
+	canvas.draw_colored_polygon([Vector2(-1,-22),Vector2(-10,-8),Vector2(-1,-7)],IVORY)
+	canvas.draw_colored_polygon([Vector2(1,-20),Vector2(10,-8),Vector2(1,-8)],Color("e78a49"))
+	canvas.draw_colored_polygon([Vector2(0,-25),Vector2(8,-23),Vector2(0,-21)],HONEY)
+	canvas.draw_set_transform(Vector2.ZERO)

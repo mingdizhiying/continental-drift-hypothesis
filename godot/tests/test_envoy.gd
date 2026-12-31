@@ -117,10 +117,12 @@ func run() -> void:
 	game.perform("observe")
 	while game.busy:
 		await process_frame
-		if actor.phase in ["depart","arrive"] and actor.progress>0.33 and not shots.has(actor.phase):
+		if actor.phase=="crossing":
+			check(game.state.turn==5 and game.state.current=="ember" and map.passage.visible and not actor.visible,"Premature destination")
+		if actor.phase in ["depart","crossing","arrive"] and actor.progress>0.33 and not shots.has(actor.phase):
 			shots[actor.phase] = true
 			await capture(actor.phase)
-	check(shots.has("depart") and shots.has("arrive") and game.state.turn==6,"Missing change of port")
+	check(shots.has("depart") and shots.has("crossing") and shots.has("arrive") and not map.passage.visible and game.state.turn==6,"Missing change of port")
 	check(actor.stop=="dock" and actor.get_parent()==map.views[game.state.current] and game.state.current!="ember","Ship failed to arrive")
 	dialog.hide()
 	await process_frame
@@ -161,7 +163,17 @@ func check_voyage(game,map,dialog) -> void:
 		var c = WorldRules.city(game.state,home)
 		for key in ["forge","reveal","farm","restore","build","forest","investigate","observe"]:
 			if CityEconomy.block(c,game.rules.action_spec(c,key)).is_empty():
-				await game.perform(key)
+				if i==11:
+					game.perform(key)
+					while game.busy and map.envoy.phase!="crossing":
+						await process_frame
+					game.get_node("%FastMode").button_pressed = true
+					while game.busy:
+						await process_frame
+					check(not map.passage.visible and map.envoy.visible,"Skipping at sea left the boat hidden")
+					game.get_node("%FastMode").button_pressed = false
+				else:
+					await game.perform(key)
 				break
 		check(dialog.visible and game.state.turn==i+1 and not game.busy,"Animated turn "+str(i+1))
 		if home!=game.state.current:

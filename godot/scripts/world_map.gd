@@ -1,5 +1,6 @@
 extends Control
 signal negotiate(id: String)
+var passage = preload("res://scripts/passage.gd").new()
 var traffic = preload("res://scripts/sea_routes.gd").new()
 signal pointing(target: String)
 var envoy = preload("res://scripts/envoy.gd").new()
@@ -27,6 +28,7 @@ var held_button = 0
 var overlap_layer: Node2D
 
 func _ready() -> void:
+	add_child(passage)
 	add_child(traffic)
 	traffic.z_index = 22
 	overlap_layer = Node2D.new()
