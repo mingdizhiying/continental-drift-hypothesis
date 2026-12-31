@@ -57,6 +57,15 @@ func _ready() -> void:
 	%WorldMap.city_selected.connect(select_city)
 	%WorldMap.landmark_selected.connect(visit)
 	%WorldMap.pointing.connect(highlight)
+	%WorldMap.negotiate.connect(func(id):
+		if busy or state.ended or %EchoDialog.visible:
+			return
+		follow("diplomacy")
+		for i in %DiplomacyTarget.item_count:
+			if %DiplomacyTarget.get_item_metadata(i)==id:
+				%DiplomacyTarget.select(i)
+				%Footer.text = "已选中%s。送出休战书才会消耗 8 繁荣和 1 行动力。" % WorldRules.city(state,id).name
+				break)
 	%FastMode.toggled.connect(func(on): %WorldMap.envoy.fast = on)
 	%Guide.pressed.connect(func(): follow(guide_target))
 	%BarrierStatus.pressed.connect(follow.bind("barrier"))
@@ -199,7 +208,9 @@ func follow(target: String) -> void:
 		return
 	if target == "diplomacy":
 		%Tabs.current_tab = 2
-		%DiplomacyTarget.grab_focus()
+		if not %DiplomacyTarget.disabled:
+			%DiplomacyTarget.grab_focus()
+			%Tabs.get_child(2).ensure_control_visible.call_deferred(%MediateButton)
 		return
 	if target == "barrier":
 		var plan = Guidance.repair(rules,home)
@@ -326,7 +337,7 @@ func render(animate: bool = false) -> void:
 	var local = Stories.port(c)
 	var can_act: bool = not busy and not state.ended
 	%Review.visible = state.ended
-	%Legend.text = "点选城市查看最后一封信  ·  全景返回群岛  ·  右侧可按初访顺序回顾" if state.ended else "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       红色争夺  ·  金色休战  ·  蓝线贸易"
+	%Legend.text = "点选城市查看最后一封信  ·  全景返回群岛  ·  右侧可按初访顺序回顾" if state.ended else "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       点红标议和  ·  金旗休战  ·  蓝帆贸易"
 	%Report.visible = not state.ended and selected != state.current
 	%ReportText.text = ""
 	if %Report.visible:
@@ -632,6 +643,9 @@ func render_diplomacy(c: Dictionary, can_act: bool) -> void:
 		if pair.overlapArea > 0:
 			var percentage: float = pair.overlapRatio * 100
 			line += " · 重叠 " + ("<0.1%" if percentage < 0.1 else "%.1f%%" % percentage)
+		if pair.type == "冲突":
+			var loss = WorldRules.conflict_loss(pair)
+			line += "\n按当前重叠，双方粮食−%d、安定−%d、繁荣−1，漂移后结算。" % [loss,loss]
 		if pair.has("truceUntil"):
 			line += " · 休战至第%d轮" % pair.truceUntil
 		lines.append(line)
@@ -653,7 +667,16 @@ func render_diplomacy(c: Dictionary, can_act: bool) -> void:
 		%DiplomacyTarget.add_item("当前没有可调停的领地冲突")
 	%DiplomacyTarget.disabled = not can_act or targets.is_empty()
 	%MediateButton.disabled = not can_act or targets.is_empty() or c.trade < WorldRules.DIPLOMACY_COST
-	%DiplomacyHint.text = "两岸尚无争地，不必派遣使团。" if targets.is_empty() else ("繁荣不足，需8繁荣。" if c.trade < WorldRules.DIPLOMACY_COST else "从本轮起，两城暂停争夺与通商三轮。与其他城的往来照常。")
+	if targets.is_empty():
+		%DiplomacyHint.text = "当前没有需要调停的冲突。"
+		for pact in state.truces:
+			if c.id in [pact.a,pact.b] and pact.until >= state.turn:
+				%DiplomacyHint.text = "休战期间，签约双方暂停争夺与通商。与其他城的往来照常。"
+				break
+	elif c.trade < WorldRules.DIPLOMACY_COST:
+		%DiplomacyHint.text = "还缺 %d 繁荣。可先在集市交易，或采伐换取物资。" % (WorldRules.DIPLOMACY_COST-c.trade)
+	else:
+		%DiplomacyHint.text = "从本轮起，两城暂停争夺与通商三轮。与其他城的往来照常。"
 
 static func valid_ending(data: Dictionary) -> bool:
 	if not data.get("title") is String or data.title.length() > 100 or not data.get("text") is String or data.text.length() > 6000 or not data.get("evidence") is Array or data.evidence.size() > 20:

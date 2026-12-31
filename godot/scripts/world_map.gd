@@ -1,4 +1,6 @@
 extends Control
+signal negotiate(id: String)
+var traffic = preload("res://scripts/sea_routes.gd").new()
 signal pointing(target: String)
 var envoy = preload("res://scripts/envoy.gd").new()
 var tips = {}
@@ -25,6 +27,8 @@ var held_button = 0
 var overlap_layer: Node2D
 
 func _ready() -> void:
+	add_child(traffic)
+	traffic.z_index = 22
 	overlap_layer = Node2D.new()
 	overlap_layer.name = "OverlapRegions"
 	overlap_layer.z_index = 10
@@ -140,6 +144,7 @@ func _refresh_layers() -> void:
 			badge.show()
 			view.set_label_offset((candidate-point)/world_scale)
 			break
+	traffic.queue_redraw()
 	var count = islands.size()
 	islands.resize(6)
 	$Ocean.material.set_shader_parameter("islands",islands)
@@ -187,6 +192,12 @@ func _gui_input(event: InputEvent) -> void:
 			elif event.button_index == held_button:
 				held_button = 0
 				if not dragging and event.button_index == MOUSE_BUTTON_LEFT:
+					var badge = traffic.at(event.position)
+					if not badge.is_empty():
+						if badge.type=="冲突" and badge.target!="":
+							negotiate.emit(badge.target)
+						accept_event()
+						return
 					var mark = landmark_at(event.position)
 					if not mark.is_empty():
 						landmark_selected.emit(mark)
@@ -202,7 +213,13 @@ func _gui_input(event: InputEvent) -> void:
 						city_selected.emit(hit)
 			accept_event()
 	elif event is InputEventMouseMotion and held_button == 0:
-		point_at(landmark_at(event.position))
+		var badge = traffic.at(event.position)
+		if not badge.is_empty():
+			point_at("")
+			tooltip_text = badge.text
+			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if badge.type=="冲突" and badge.target!="" else Control.CURSOR_HELP
+		else:
+			point_at(landmark_at(event.position))
 	elif event is InputEventMouseMotion and held_button != 0:
 		if dragging or pressed_at.distance_to(event.position)>5:
 			dragging = true
@@ -274,10 +291,15 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 			region.color = Color("ffce569c") if pair.type == "休战" else Color("d74332af")
 			overlap_layer.add_child(region)
 	overlap_layer.visible = animation == null
+	traffic.visible = animation == null
 	if animation:
 		animation.finished.connect(func():
 			overlap_layer.show()
+			traffic.rebuild(self)
+			traffic.show()
 			_refresh_layers())
+	else:
+		traffic.rebuild(self)
 	if not previous.is_empty() and vision.global and not previous.global:
 		overview()
 	elif moved_home or (not previous.is_empty() and previous.global and not vision.global):
@@ -293,7 +315,7 @@ func _draw() -> void:
 	if state.is_empty():
 		return
 	for pair in relations:
-		if state.ended or pair.type == "隔绝" or not WorldVision.pair_visible(state,vision,pair):
+		if state.ended or pair.type in ["隔绝","贸易"] or not WorldVision.pair_visible(state,vision,pair):
 			continue
 		var a: Vector2 = views[pair.a].position * world_scale + origin
 		var b: Vector2 = views[pair.b].position * world_scale + origin

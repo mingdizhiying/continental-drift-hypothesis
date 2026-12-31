@@ -111,6 +111,9 @@ static func truce_for(s: Dictionary, a: String, b: String) -> Dictionary:
 			return truce
 	return {}
 
+static func conflict_loss(pair: Dictionary) -> int:
+	return mini(4, 1 + int(floor(pair.overlapRatio * 4)))
+
 static func diplomacy_targets(s: Dictionary) -> Array:
 	var targets: Array = []
 	var current = city(s, s.current)
@@ -290,7 +293,7 @@ func advance(state: Dictionary, action: String, target_id: String = "") -> Dicti
 		var old = old_links[i]
 		var note = ""
 		if pair.type == "冲突":
-			var severity = mini(4, 1 + int(floor(pair.overlapRatio * 4)))
+			var severity = conflict_loss(pair)
 			for c in [a, b]:
 				change(c, {"food": -severity, "peace": -severity, "trade": -1})
 			note = "领地资源争夺：重叠%.1f%%，双方粮食−%d、安定−%d、繁荣−1" % [pair.overlapRatio * 100, severity, severity]
