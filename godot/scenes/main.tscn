@@ -23,7 +23,13 @@ theme_override_styles/panel = SubResource("Background")
 script = ExtResource("Main")
 config = ExtResource("Config")
 
+[node name="WorldMap" parent="." instance=ExtResource("Map")]
+unique_name_in_owner = true
+layout_mode = 2
+
 [node name="Margin" type="MarginContainer" parent="."]
+z_index = 60
+mouse_filter = 2
 layout_mode = 2
 theme_override_constants/margin_left = 24
 theme_override_constants/margin_top = 18
@@ -31,6 +37,7 @@ theme_override_constants/margin_right = 24
 theme_override_constants/margin_bottom = 14
 
 [node name="Layout" type="VBoxContainer" parent="Margin"]
+mouse_filter = 2
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -45,17 +52,18 @@ theme_override_constants/separation = 2
 [node name="Title" type="Label" parent="Margin/Layout/Header/Brand"]
 layout_mode = 2
 theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(1, 0.88, 0.63, 1)
 text = "大陆漂移假说"
 
 [node name="Subtitle" type="Label" parent="Margin/Layout/Header/Brand"]
 layout_mode = 2
 theme_type_variation = &"Muted"
-text = "THE CONTINENTAL DRIFT HYPOTHESIS   /   你留下什么不变？"
+visible = false
 
 [node name="Mode" type="Label" parent="Margin/Layout/Header"]
 layout_mode = 2
 theme_type_variation = &"Muted"
-text = "本地模拟 · GODOT 原生版"
+text = "本地模拟"
 
 [node name="RulesButton" type="Button" parent="Margin/Layout/Header"]
 unique_name_in_owner = true
@@ -139,37 +147,61 @@ size_flags_horizontal = 3
 text = "最近下一站  苔原城"
 
 [node name="Body" type="HBoxContainer" parent="Margin/Layout"]
+mouse_filter = 2
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 16
 
 [node name="MapColumn" type="VBoxContainer" parent="Margin/Layout/Body"]
+mouse_filter = 2
 layout_mode = 2
 size_flags_horizontal = 3
 size_flags_stretch_ratio = 2.15
 theme_override_constants/separation = 12
 
-[node name="MapPanel" type="PanelContainer" parent="Margin/Layout/Body/MapColumn"]
+[node name="MapPanel" type="MarginContainer" parent="Margin/Layout/Body/MapColumn"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_type_variation = &"MapCard"
+mouse_filter = 2
 
 [node name="MapLayout" type="VBoxContainer" parent="Margin/Layout/Body/MapColumn/MapPanel"]
+mouse_filter = 2
 layout_mode = 2
 
 [node name="MapHeading" type="HBoxContainer" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
+mouse_filter = 2
 layout_mode = 2
 
-[node name="Title" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+[node name="FocusCity" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+unique_name_in_owner = true
 layout_mode = 2
+text = "定位本城"
+
+[node name="Overview" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "全景"
+
+[node name="ZoomOut" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "−"
+
+[node name="ZoomIn" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "＋"
+
+[node name="Space" type="Control" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+layout_mode = 2
+mouse_filter = 2
 size_flags_horizontal = 3
-theme_type_variation = &"Heading"
-text = "漂移中的世界"
 
-[node name="Hint" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+[node name="Manage" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
+unique_name_in_owner = true
 layout_mode = 2
-theme_type_variation = &"Muted"
-text = "每格64 · 随行动漂移与旋转"
+text = "治理本城"
+theme_type_variation = &"GoldButton"
 
 [node name="OpenEchoButton" type="Button" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout/MapHeading"]
 unique_name_in_owner = true
@@ -178,9 +210,10 @@ disabled = true
 theme_type_variation = &"GoldButton"
 text = "查看本轮回响"
 
-[node name="WorldMap" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout" instance=ExtResource("Map")]
-unique_name_in_owner = true
+[node name="SeaSpace" type="Control" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
 layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
 
 [node name="FogStatus" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
 unique_name_in_owner = true
@@ -197,10 +230,12 @@ theme_override_constants/separation = 6
 [node name="Legend" type="Label" parent="Margin/Layout/Body/MapColumn/MapPanel/MapLayout"]
 layout_mode = 2
 theme_type_variation = &"Muted"
-text = "红色：重叠争夺  ·  金色交叠：休战  ·  蓝色：贸易  ·  虚线：起点位移"
+text = "滚轮缩放   /   按住拖动   /   点击岛屿查看       红色争夺  ·  金色休战  ·  蓝线贸易"
 autowrap_mode = 2
 
 [node name="SidePanel" type="PanelContainer" parent="Margin/Layout/Body"]
+unique_name_in_owner = true
+visible = false
 custom_minimum_size = Vector2(420, 0)
 layout_mode = 2
 size_flags_horizontal = 3
@@ -226,6 +261,11 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_type_variation = &"Muted"
 text = "当前治理"
+
+[node name="CloseCity" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/CityHeading"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "收起"
 
 [node name="CityDescription" type="Label" parent="Margin/Layout/Body/SidePanel/SideLayout"]
 unique_name_in_owner = true
@@ -475,7 +515,7 @@ theme_type_variation = &"Muted"
 autowrap_mode = 2
 text = "本地模拟：关键词判定誓约、规则演化世界。"
 
-[node name="HistoryPanel" type="PanelContainer" parent="Margin/Layout"]
+[node name="HistoryPanel" type="MarginContainer" parent="Margin/Layout"]
 custom_minimum_size = Vector2(0, 0)
 layout_mode = 2
 
@@ -492,7 +532,7 @@ size_flags_horizontal = 3
 flat = true
 toggle_mode = true
 alignment = 0
-theme_override_font_sizes/font_size = 20
+theme_override_font_sizes/font_size = 16
 text = "世界历史  ▸"
 
 [node name="EndingButton" type="Button" parent="Margin/Layout/HistoryPanel/HistoryLayout/HistoryHeading"]
@@ -505,11 +545,17 @@ text = "查看世界结局"
 [node name="Hint" type="Label" parent="Margin/Layout/HistoryPanel/HistoryLayout/HistoryHeading"]
 layout_mode = 2
 theme_type_variation = &"Muted"
-text = "显示最近30条 · 导出包含全部快照"
+visible = false
+
+[node name="Stock" type="Label" parent="Margin/Layout/HistoryPanel/HistoryLayout/HistoryHeading"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.9, 0.7, 1)
 
 [node name="History" type="RichTextLabel" parent="Margin/Layout/HistoryPanel/HistoryLayout"]
 unique_name_in_owner = true
 visible = false
+theme_override_styles/normal = SubResource("Background")
 custom_minimum_size = Vector2(0, 128)
 layout_mode = 2
 size_flags_vertical = 3

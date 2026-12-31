@@ -12,7 +12,7 @@ var ending_revealed = false
 var last_turn_status = "本轮使用本地规则模拟。"
 
 func _ready() -> void:
-	get_window().title = "大陆漂移假说 · Godot 迷雾与灯塔"
+	get_window().title = "大陆漂移假说 · 漂流群岛"
 	rules = WorldRules.new(config)
 	%Tabs.set_tab_title(0, "治理")
 	%Tabs.set_tab_title(1, "誓约")
@@ -34,11 +34,20 @@ func _ready() -> void:
 		var button = Button.new()
 		button.text = c.city_name
 		button.toggle_mode = true
-		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.x = 104
 		button.pressed.connect(select_city.bind(c.id))
 		%CityTabs.add_child(button)
 		city_buttons[c.id] = button
 	%WorldMap.city_selected.connect(select_city)
+	%Manage.pressed.connect(func(): select_city(state.current))
+	%CloseCity.pressed.connect(func(): %SidePanel.hide())
+	%FocusCity.pressed.connect(func(): %WorldMap.focus_home())
+	%Overview.pressed.connect(func(): %WorldMap.overview())
+	%ZoomIn.pressed.connect(func(): %WorldMap.zoom_at(1.22))
+	%ZoomOut.pressed.connect(func(): %WorldMap.zoom_at(1.0/1.22))
+	%WorldMap.frame_area = $Margin/Layout/Body/MapColumn/MapPanel/MapLayout/SeaSpace
+	%WorldMap.frame_area.resized.connect(%WorldMap.reframe)
+	%WorldMap.frame_area.item_rect_changed.connect(%WorldMap.reframe)
 	%BeaconButton.pressed.connect(light_beacon)
 	%MediateButton.pressed.connect(func():
 		var index = %DiplomacyTarget.selected
@@ -83,6 +92,7 @@ func clear_pending() -> void:
 func reset_world() -> void:
 	if busy:
 		return
+	%SidePanel.hide()
 	state = rules.initial(initial_seed)
 	ending_revealed = false
 	last_turn_status = "本轮使用本地规则模拟。"
@@ -91,13 +101,14 @@ func reset_world() -> void:
 	%HistoryToggle.text = "世界历史  ▸"
 	%History.hide()
 	%Tabs.current_tab = 0
-	%Footer.text = "每行动推进一轮 · 每六轮迁往最近的其他城市 · 立誓不推进时间 · 第六十轮结算"
+	%Footer.text = "点击岛屿或「治理本城」开始行动，每六轮迁往最近的其他城市。"
 	selected = state.current
 	clear_pending()
 	%OathInput.text = ""
 	%EndingDialog.hide()
 	%AIStatus.text = "新世界已生成。" + ("真实 AI 模式；请求失败时回退本地模拟。" if %AIEnabled.button_pressed else "当前使用本地模拟。")
 	render(false)
+	%WorldMap.overview()
 
 func select_city(id: String) -> void:
 	if busy or %EchoDialog.visible:
@@ -105,17 +116,21 @@ func select_city(id: String) -> void:
 	if WorldVision.level(WorldVision.visibility(state, config.fog_enabled), id) != "full":
 		return
 	selected = id
+	%SidePanel.show()
 	clear_pending()
 	render(false)
+	%WorldMap.locate(id)
 
 func render(animate: bool = false) -> void:
 	var vision = WorldVision.visibility(state, config.fog_enabled)
+	%CityTabs.visible = vision.full.size() + vision.centers.size() > 1
 	if WorldVision.level(vision, selected) != "full":
 		selected = state.current
 	var current = WorldRules.city(state, state.current)
 	var c = WorldRules.city(state, selected)
 	var details = WorldVision.details_allowed(state, selected, config.fog_enabled)
 	var can_act: bool = not busy and not state.ended and selected == state.current
+	%Stock.text = "%s    ·    粮食 %d      安定 %d      繁荣 %d      生态 %d" % [current.name, current.food, current.peace, current.trade, current.ecology]
 	%Clock.text = "世界时间  %02d / 60" % state.turn
 	%Current.text = "当前治理  " + current.name
 	%Tenure.text = "任期  已结束" if state.ended else "剩余任期  %d 轮" % (6 - int(state.turn) % 6)
@@ -410,6 +425,6 @@ func show_rules() -> void:
 		text += "%s：%s；%s。\n" % [escape_bb(e.title), escape_bb(e.condition), "可重复" if e.repeat else "每城最多一次"]
 	text += "\n[color=#e2bd79]领地关系、外交与 AI[/color]\n每格64单位，按旋转多边形的实际重叠面积和边界间距判断关系。重叠争夺双方粮食、安定和繁荣；未重叠且间距不超过一格时贸易，远离所有领地时隔绝。贸易每城每轮合计封顶4粮食、8繁荣。\n外交调停需8繁荣并推进一轮，选择当前重叠且未休战的其他城市；从本轮起休战三轮，双方不争夺、不贸易，与第三城互动照常。\n默认完整离线运行。真实 AI 需启动 tools/godot-proxy.mjs，密钥只保存在代理端；请求失败会明确回退。\n\n[color=#e2bd79]进度与导出[/color]\n导出 JSON 包含种子、领地形状/角度/角速度、外交协议、支付成本、任期结果、全部行动和逐轮快照。关闭或重开世界会清空进度，暂不支持读档。"
 	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾不会阻止世界继续演化或最近城市迁移。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留，不能重复付费点亮。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
-	%RulesDialog.get_node("Content").text = text
+	%RulesDialog.get_node("Content").text = "[color=#e2bd79]海图操作[/color]\n滚轮以指针为中心缩放，按住左键或中键拖动。点击岛屿或城名打开详情，收起后可以继续看海。全景仅展示当前可见的城市，定位本城可回到治理城市。\n\n" + text
 	var bounds = get_viewport_rect().size
 	%RulesDialog.popup_centered(Vector2i(minf(780, bounds.x - 48), minf(680, bounds.y - 48)))

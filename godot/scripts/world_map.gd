@@ -1,139 +1,248 @@
 extends Control
 signal city_selected(id: String)
 const CITY_SCENE = preload("res://scenes/city_view.tscn")
+const Relief = preload("res://scripts/island.gd")
+const MAX_ZOOM = 8.0
+const MIN_ZOOM = 0.65
 var state: Dictionary = {}
 var views: Dictionary = {}
 var world_scale = 1.0
 var origin = Vector2.ZERO
 var animation: Tween
-var display_positions: Dictionary = {}
 var relations: Array = []
-var overlap_layer: Node2D
 var vision: Dictionary = {}
+var frame_area: Control
+var center = Vector2.ZERO
+var auto_fit = true
+var pressed_at = Vector2.ZERO
+var dragging = false
+var held_button = 0
+var overlap_layer: Node2D
 
 func _ready() -> void:
 	overlap_layer = Node2D.new()
 	overlap_layer.name = "OverlapRegions"
-	overlap_layer.z_index = 5
+	overlap_layer.z_index = 10
 	$World.add_child(overlap_layer)
-	resized.connect(_layout)
-	_layout()
+	resized.connect(reframe)
 
-func _layout() -> void:
-	world_scale = minf(size.x / 1000.0, size.y / 600.0)
-	origin = (size - Vector2(1000, 600) * world_scale) / 2.0
+func frame_rect() -> Rect2:
+	if frame_area and frame_area.size.y > 5:
+		return Rect2(frame_area.global_position-global_position,frame_area.size)
+	return Rect2(Vector2.ZERO,size)
+
+func focus_home() -> void:
+	if state.is_empty():
+		return
+	auto_fit = false
+	world_scale = 3.35
+	locate(state.current)
+
+func locate(id: String) -> void:
+	if vision.full.has(id):
+		auto_fit = false
+		var city = WorldRules.city(state,id)
+		center = Relief.project(Vector2(city.x,city.y))
+		reframe()
+
+func overview() -> void:
+	auto_fit = true
+	reframe()
+
+func reframe() -> void:
+	if not is_node_ready() or state.is_empty():
+		return
+	var area = frame_rect()
+	if auto_fit:
+		var bounds = Rect2()
+		var first = true
+		for id in vision.full + vision.centers:
+			var c = WorldRules.city(state,id)
+			var point = Relief.project(Vector2(c.x,c.y))
+			if first:
+				bounds.position = point
+				first = false
+			bounds = bounds.expand(point)
+			if vision.full.has(id):
+				for tile in views[id].plates:
+					for p in tile.polygon:
+						bounds = bounds.expand(point+p)
+		center = bounds.get_center()
+		world_scale = clampf(minf((area.size.x-160)/maxf(1,bounds.size.x),(area.size.y-138)/maxf(1,bounds.size.y)),MIN_ZOOM,3.35)
+	origin = area.get_center() - center * world_scale
 	$World.position = origin
 	$World.scale = Vector2.ONE * world_scale
+	var mat: ShaderMaterial = $Ocean.material
+	mat.set_shader_parameter("viewport",size)
+	mat.set_shader_parameter("origin",origin)
+	mat.set_shader_parameter("magnification",world_scale)
+	mat.set_shader_parameter("mist",not vision.global)
+	_refresh_layers()
+
+func _refresh_layers() -> void:
+	var islands = PackedVector2Array()
+	var occupied: Array[Rect2] = []
+	var footprints = {}
+	var area = frame_rect()
+	for id in vision.full + vision.centers:
+		var view = views[id]
+		var point: Vector2 = view.position*world_scale+origin
+		var bounds = Rect2(point,Vector2.ZERO)
+		if vision.full.has(id):
+			islands.append(view.position)
+			for tile in view.plates:
+				for p in tile.polygon:
+					bounds = bounds.expand(point+p*world_scale)
+			bounds = bounds.grow_individual(0,12*world_scale,0,10*world_scale)
+		else:
+			view.get_node("Marker").scale = Vector2.ONE*1.2/world_scale
+			view.get_node("Halo").scale = Vector2.ONE/world_scale
+			bounds = bounds.grow(10)
+		footprints[id] = bounds
+		occupied.append(bounds)
+	for id in vision.full + vision.centers:
+		var view = views[id]
+		var point: Vector2 = view.position*world_scale+origin
+		var badge = view.get_node("LabelRoot")
+		badge.scale = Vector2.ONE/world_scale
+		badge.hide()
+		if not area.has_point(point):
+			continue
+		var coast: Rect2 = footprints[id]
+		var candidates = [Vector2(point.x,coast.end.y+28),Vector2(point.x,coast.position.y-52)]
+		for shift in [0,-68,68,-136,136]:
+			candidates.append(Vector2(coast.end.x+85,point.y+shift))
+			candidates.append(Vector2(coast.position.x-85,point.y+shift))
+		for candidate in candidates:
+			var box = Rect2(candidate-Vector2(72,20),Vector2(144,69))
+			if not area.encloses(box) or occupied.any(func(other): return box.intersects(other)):
+				continue
+			occupied.append(box)
+			badge.show()
+			view.set_label_offset((candidate-point)/world_scale)
+			break
+	var count = islands.size()
+	islands.resize(6)
+	$Ocean.material.set_shader_parameter("islands",islands)
+	$Ocean.material.set_shader_parameter("island_count",count)
 	queue_redraw()
 
+func zoom_at(factor: float, pointer = null) -> void:
+	var pivot: Vector2 = frame_rect().get_center() if pointer == null else pointer
+	var position_before = (pivot-origin)/world_scale
+	auto_fit = false
+	world_scale = clampf(world_scale*factor,MIN_ZOOM,MAX_ZOOM)
+	center = position_before-(pivot-frame_rect().get_center())/world_scale
+	reframe()
+
+func _gui_input(event: InputEvent) -> void:
+	if state.is_empty():
+		return
+	if event is InputEventMouseButton:
+		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
+			zoom_at(1.16 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.16,event.position)
+			accept_event()
+		elif event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]:
+			if event.pressed:
+				pressed_at = event.position
+				held_button = event.button_index
+				dragging = false
+			elif event.button_index == held_button:
+				held_button = 0
+				if not dragging and event.button_index == MOUSE_BUTTON_LEFT:
+					var hit = ""
+					for id in vision.full:
+						var view = views[id]
+						if view.contains_point((event.position-origin)/world_scale-view.position):
+							if hit.is_empty() or view.z_index>views[hit].z_index:
+								hit = id
+					if not hit.is_empty():
+						city_selected.emit(hit)
+			accept_event()
+	elif event is InputEventMouseMotion and held_button != 0:
+		if dragging or pressed_at.distance_to(event.position)>5:
+			dragging = true
+			auto_fit = false
+			center -= event.relative/world_scale
+			center = center.clamp(Vector2(-440,-60),Vector2(730,720))
+			reframe()
+			accept_event()
+
 func update_world(s: Dictionary, selected: String, config: WorldConfig, animate: bool = true) -> void:
+	var previous = vision
+	var moved_home = not state.is_empty() and s.current != state.current
 	state = s
-	var previous_vision = vision
-	vision = WorldVision.visibility(s, config.fog_enabled)
+	vision = WorldVision.visibility(s,config.fog_enabled)
 	relations = WorldRules.connections(s)
 	if animation:
 		animation.kill()
 	animation = null
-	var labels: Array[Vector2] = []
 	for i in s.cities.size():
 		var c = s.cities[i]
 		if not views.has(c.id):
-			var view = CITY_SCENE.instantiate()
-			$World.add_child(view)
-			view.selected.connect(func(id): city_selected.emit(id))
-			views[c.id] = view
+			var node = CITY_SCENE.instantiate()
+			$World.add_child(node)
+			node.selected.connect(func(id): city_selected.emit(id))
+			views[c.id] = node
 		var view = views[c.id]
-		view.configure(c, config.cities[i], i, c.id == s.current, c.id == selected)
-		var level = WorldVision.level(vision, c.id)
-		view.apply_vision(level, WorldVision.details_allowed(s, c.id, config.fog_enabled))
-		var destination = Vector2(c.x, c.y)
-		var was_full: bool = not previous_vision.is_empty() and WorldVision.level(previous_vision, c.id) == "full"
-		if animate and display_positions.has(c.id) and (not config.fog_enabled or (was_full and level == "full")):
-			if animation == null:
+		var level = WorldVision.level(vision,c.id)
+		view.configure(c,config.cities[i],i,c.id == s.current,c.id == selected)
+		view.apply_vision(level,WorldVision.details_allowed(s,c.id,config.fog_enabled))
+		var destination = Relief.project(Vector2(c.x,c.y))
+		if animate and not previous.is_empty() and previous.full.has(c.id) and level == "full" and view.position != destination:
+			if not animation:
 				animation = create_tween().set_parallel(true)
-			animation.tween_property(view, "position", destination, 0.35).set_trans(Tween.TRANS_SINE)
+			animation.tween_property(view,"position",destination,0.42).set_trans(Tween.TRANS_SINE)
 		else:
 			view.position = destination
-		display_positions[c.id] = destination
-		if level == "hidden":
-			continue
-		# Labels may move away from their plate; positions and rule distances do not.
-		var label = destination + Vector2(0, 28)
-		for offset in [Vector2(0, 28), Vector2(0, -80), Vector2(155, 28), Vector2(-155, 28), Vector2(155, -80), Vector2(-155, -80), Vector2(0, 125)]:
-			var candidate = destination + offset
-			candidate.x = clampf(candidate.x, 70, 930)
-			candidate.y = clampf(candidate.y, 25, 540)
-			var clear = true
-			for used in labels:
-				if absf(used.x - candidate.x) < 130 and absf(used.y - candidate.y) < 75:
-					clear = false
-					break
-			if clear:
-				label = candidate
-				break
-		labels.append(label)
-		view.set_label_offset(label - destination)
-		view.z_index = 2 if c.id == selected else 1
+		view.z_index = 3 if c.id == selected else 1
 	for child in overlap_layer.get_children():
+		child.hide()
 		child.queue_free()
 	for pair in relations:
-		if not WorldVision.pair_visible(s, vision, pair) or WorldVision.level(vision, pair.a) != "full" or WorldVision.level(vision, pair.b) != "full":
+		if not WorldVision.pair_visible(s,vision,pair) or not vision.full.has(pair.a) or not vision.full.has(pair.b):
 			continue
 		for polygon in pair.overlaps:
 			var region = Polygon2D.new()
-			region.polygon = TerritoryRules.packed(polygon)
-			region.color = Color(0.89, 0.74, 0.45, 0.6) if pair.type == "休战" else Color(0.9, 0.37, 0.32, 0.6)
+			var shape = PackedVector2Array()
+			for p in TerritoryRules.packed(polygon):
+				shape.append(Relief.project(p))
+			region.polygon = shape
+			region.color = Color("ffce569c") if pair.type == "休战" else Color("d74332af")
 			overlap_layer.add_child(region)
 	overlap_layer.visible = animation == null
 	if animation:
 		animation.finished.connect(func():
 			overlap_layer.show()
-			queue_redraw())
-	queue_redraw()
+			_refresh_layers())
+	if not previous.is_empty() and vision.global and not previous.global:
+		overview()
+	elif moved_home or (not previous.is_empty() and previous.global and not vision.global):
+		overview()
+	else:
+		reframe()
 
 func _process(_delta: float) -> void:
 	if animation and animation.is_running():
-		queue_redraw()
+		_refresh_layers()
 
 func _draw() -> void:
 	if state.is_empty():
 		return
-	var board = Rect2(origin, Vector2(1000, 600) * world_scale)
-	draw_rect(board, Color("10282e") if vision.global else Color("08151c"))
-	if not vision.global:
-		# Decorative haze contains no information from any concealed city.
-		for i in 16:
-			var center = origin + Vector2(90 + fmod(i * 173, 820), 85 + fmod(i * 113, 430)) * world_scale
-			for layer in range(3, 0, -1):
-				draw_circle(center, (22 + layer * 16) * world_scale, Color(0.19, 0.31, 0.35, 0.025))
-		for c in state.cities:
-			if not vision.full.has(c.id):
-				continue
-			for polygon in TerritoryRules.polygons(c):
-				var points = PackedVector2Array()
-				for p in polygon:
-					points.append(origin + Vector2(p.x, p.y) * world_scale)
-				draw_colored_polygon(points, Color("17343b"))
-	var ink = Color(0.42, 0.64, 0.65, 0.11 if vision.global else 0.035)
-	for x in range(0, 1001, 50):
-		draw_line(origin + Vector2(x, 0) * world_scale, origin + Vector2(x, 600) * world_scale, ink)
-	for y in range(0, 601, 50):
-		draw_line(origin + Vector2(0, y) * world_scale, origin + Vector2(1000, y) * world_scale, ink)
 	for pair in relations:
-		if pair.type == "隔绝" or not WorldVision.pair_visible(state, vision, pair):
+		if pair.type == "隔绝" or not WorldVision.pair_visible(state,vision,pair):
 			continue
 		var a: Vector2 = views[pair.a].position * world_scale + origin
 		var b: Vector2 = views[pair.b].position * world_scale + origin
-		var color = Color(0.92, 0.39, 0.34, 0.6) if pair.type == "冲突" else (Color(0.89, 0.75, 0.47, 0.55) if pair.type == "休战" else Color(0.48, 0.69, 0.78, 0.4))
-		draw_line(a, b, color, 1.3, true)
-	for c in state.cities:
-		if WorldVision.level(vision, c.id) == "hidden":
-			continue
-		var start = Vector2(c.origin.x, c.origin.y) * world_scale + origin
-		var end: Vector2 = views[c.id].position * world_scale + origin
+		var color = Color("ee8270") if pair.type == "冲突" else (Color("f2d68b") if pair.type == "休战" else Color("91e1fa"))
+		draw_dashed_line(a,b,color,2.2,7,true)
+	for id in vision.full + vision.centers:
+		var view = views[id]
+		var point: Vector2 = view.position*world_scale+origin
 		if vision.global:
-			draw_dashed_line(start, end, Color(0.75, 0.78, 0.7, 0.35), 1.0, 4.0)
-			draw_circle(start, 2.3, Color(0.65, 0.73, 0.7, 0.6))
-		var label: Vector2 = end + views[c.id].get_node("LabelRoot").position * world_scale
-		if label.distance_to(end) > 65 * world_scale:
-			draw_line(end, label, Color(0.6, 0.75, 0.7, 0.35), 1, true)
+			var c = WorldRules.city(state,id)
+			var start = origin+Relief.project(Vector2(c.origin.x,c.origin.y))*world_scale
+			draw_dashed_line(start,point,Color("f2e5bc77"),1.0,4.0)
+			draw_circle(start,2.3,Color("f2e5bc99"))
+		if view.get_node("LabelRoot").visible and absf(view.get_node("LabelRoot").position.x)>0.1:
+			draw_line(point,point+view.get_node("LabelRoot").position*world_scale,Color("fff1bb8a"),1.1,true)
