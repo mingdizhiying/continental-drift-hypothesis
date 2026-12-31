@@ -16,6 +16,14 @@ var site_labels = {}
 var site_hints = {}
 var city_buttons: Dictionary = {}
 var ending_revealed = false
+const STOP_SECONDS = 6.5
+var touring = false
+var tour_index = -1
+var tour_time = 0.0
+var tour_from = Vector2.ZERO
+var tour_zoom = 1.0
+var trace_center = Vector2.ZERO
+var trace_zoom = 1.0
 var last_turn_status = "本轮使用本地规则模拟。"
 
 func _ready() -> void:
@@ -72,9 +80,19 @@ func _ready() -> void:
 	%Altar.pressed.connect(follow.bind("altar"))
 	%ReturnCity.pressed.connect(func(): select_city(state.current))
 	%FocusCity.pressed.connect(func():
-		select_city(state.current)
-		%WorldMap.focus_home())
+		if state.ended:
+			stop_tour()
+			%WorldMap.zoom_city(selected)
+		else:
+			select_city(state.current)
+			%WorldMap.focus_home())
 	%Overview.pressed.connect(func(): %WorldMap.overview())
+	%PlayTour.pressed.connect(toggle_tour)
+	%WorldMap.camera_input.connect(stop_tour)
+	for control in [%FocusCity,%Overview,%ZoomIn,%ZoomOut,%Tour]:
+		control.button_down.connect(stop_tour)
+	for control in [%RulesButton,%ExportButton,%EndingButton,%FullEndingButton,%OpenEchoButton,%HistoryToggle]:
+		control.button_down.connect(pause_tour)
 	%Tour.pressed.connect(func():
 		if not state.ended:
 			return
@@ -138,6 +156,7 @@ func clear_pending() -> void:
 func reset_world() -> void:
 	if busy:
 		return
+	stop_tour()
 	letters.clear()
 	%WorldMap.envoy.stop = "dock"
 	state = rules.initial(initial_seed)
@@ -190,6 +209,7 @@ func select_city(id: String) -> void:
 		return
 	if WorldVision.level(WorldVision.visibility(state, config.fog_enabled), id) != "full":
 		return
+	stop_tour()
 	selected = id
 	render(false)
 	%WorldMap.locate(id)
@@ -302,6 +322,73 @@ func tour_route() -> Array:
 			route.append(c.id)
 	return route
 
+func pause_tour() -> void:
+	if touring:
+		touring = false
+		%PlayTour.text = "继续巡览"
+
+func stop_tour() -> void:
+	touring = false
+	tour_index = -1
+	%PlayTour.text = "沿初访航线巡览六城"
+	if not state.is_empty() and state.ended:
+		%WorldMap.replay.show_city(selected)
+
+func toggle_tour() -> void:
+	if not state.ended or not ending_revealed or %EchoDialog.visible:
+		return
+	if touring:
+		pause_tour()
+		return
+	touring = true
+	%PlayTour.text = "暂停巡览"
+	if tour_index < 0:
+		%WorldMap.overview()
+		visit_stop(0)
+
+func visit_stop(index: int) -> void:
+	var map = %WorldMap
+	tour_time = 0.0
+	tour_index = index
+	tour_from = map.center
+	tour_zoom = map.world_scale
+	selected = tour_route()[index]
+	map.auto_fit = false
+	render()
+	map.replay.show_city(selected,0.0)
+	var points = map.replay.traces[selected].points
+	var bounds = Rect2(points[0],Vector2.ZERO)
+	for point in points:
+		bounds = bounds.expand(point)
+	for plate in map.views[selected].plates:
+		for vertex in plate.polygon:
+			bounds = bounds.expand(points[-1]+vertex)
+	var room = map.frame_rect().size-Vector2(96,138)
+	trace_center = bounds.get_center()
+	trace_zoom = clampf(minf(room.x/maxf(1,bounds.size.x),room.y/maxf(1,bounds.size.y)),0.35,2.3)
+
+func _process(delta: float) -> void:
+	if not touring:
+		return
+	var map = %WorldMap
+	tour_time += delta
+	var trace = map.replay.traces[selected]
+	var point = trace.points[-1]
+	var pull = smoothstep(0,1.25,tour_time)
+	var close_up = smoothstep(4.6,5.9,tour_time)
+	map.center = tour_from.lerp(trace_center,pull).lerp(point,close_up)
+	map.world_scale = lerpf(lerpf(tour_zoom,trace_zoom,pull),map.zoom_level(selected)*0.83,close_up)
+	map.center.y += 22.0*pull/map.world_scale
+	map.replay.show_city(selected,clampf((tour_time-0.9)/3.7,0,1))
+	map.reframe()
+	if tour_time >= STOP_SECONDS:
+		if tour_index+1 < tour_route().size():
+			visit_stop(tour_index+1)
+		else:
+			stop_tour()
+			map.overview()
+			%PlayTour.text = "再看一次六城巡览"
+
 func render_review(c: Dictionary) -> void:
 	var fate = CityEconomy.outcome(c,true)
 	var local = Stories.port(c)
@@ -316,6 +403,10 @@ func render_review(c: Dictionary) -> void:
 		text += Stories.fate(c,fate.title)
 	else:
 		text = "[color=#e5c48b]未曾靠岸[/color]\n\n" + fate.text
+	var record = %WorldMap.replay.traces.get(c.id,{})
+	if not record.is_empty() and record.first>0 and letters.has(record.first):
+		var letter = letters[record.first]
+		text += "\n\n[color=#e5c48b]初抵那天  ·  第 %d 轮[/color]\n%s\n%s" % [record.first,escape_bb(letter.title),escape_bb(letter.reply)]
 	text += "\n\n[color=#e5c48b]留下的誓言[/color]\n"
 	text += ("「%s」" % escape_bb(c.oath.text)) if c.oath != null else "圣坛上没有刻字。"
 	text += "\n\n[color=#e5c48b]航程记录[/color]\n"
@@ -337,7 +428,7 @@ func render(animate: bool = false) -> void:
 	var local = Stories.port(c)
 	var can_act: bool = not busy and not state.ended
 	%Review.visible = state.ended
-	%Legend.text = "点选城市查看最后一封信  ·  全景返回群岛  ·  右侧可按初访顺序回顾" if state.ended else "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       点红标议和  ·  金旗休战  ·  蓝帆贸易"
+	%Legend.text = "金环标出起点  ·  时间轴每格六轮  ·  拖动地图或手动选城可结束巡览" if state.ended else "滚轮缩放   /   按住拖动   /   点基座查看修复  ·  点圣坛立誓       点红标议和  ·  金旗休战  ·  蓝帆贸易"
 	%Report.visible = not state.ended and selected != state.current
 	%ReportText.text = ""
 	if %Report.visible:
@@ -450,8 +541,12 @@ func render(animate: bool = false) -> void:
 	%FastMode.visible = not state.ended
 	for control in [%RulesButton,%ZoomOut,%ZoomIn,%Overview,%FocusCity,%ReturnCity]:
 		control.disabled = busy
-	%JourneyStatus.text = ""
+	%JourneyStatus.text = "金线显示所选岛屿的漂移轨迹" if state.ended else ""
 	%WorldMap.update_world(state, selected, config, animate)
+	if state.ended:
+		%FocusCity.text = "定位选城"
+	else:
+		%FocusCity.text = "定位本城"
 	highlight("")
 
 func light_beacon() -> void:

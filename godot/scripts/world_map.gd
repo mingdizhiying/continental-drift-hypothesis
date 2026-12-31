@@ -1,5 +1,7 @@
 extends Control
 signal negotiate(id: String)
+signal camera_input
+var replay = preload("res://scripts/epilogue.gd").new()
 var passage = preload("res://scripts/passage.gd").new()
 var traffic = preload("res://scripts/sea_routes.gd").new()
 signal pointing(target: String)
@@ -28,6 +30,8 @@ var held_button = 0
 var overlap_layer: Node2D
 
 func _ready() -> void:
+	add_child(replay)
+	replay.z_index = 37
 	add_child(passage)
 	add_child(traffic)
 	traffic.z_index = 22
@@ -52,13 +56,16 @@ func zoom_city(id: String) -> void:
 	if not vision.full.has(id):
 		return
 	auto_fit = false
+	world_scale = zoom_level(id)
+	locate(id)
+
+func zoom_level(id: String) -> float:
 	var bounds = Rect2(Vector2.ZERO,Vector2.ZERO)
 	for tile in views[id].plates:
 		for point in tile.polygon:
 			bounds = bounds.expand(point)
 	var room = frame_rect().size
-	world_scale = clampf(minf((room.x-60)/(bounds.size.x+12),(room.y-64)/(bounds.size.y+45)), MIN_ZOOM, 3.35)
-	locate(id)
+	return clampf(minf((room.x-60)/(bounds.size.x+12),(room.y-64)/(bounds.size.y+45)), MIN_ZOOM, 3.35)
 
 func locate(id: String) -> void:
 	if vision.full.has(id):
@@ -106,6 +113,8 @@ func _refresh_layers() -> void:
 	var occupied: Array[Rect2] = []
 	var footprints = {}
 	var area = frame_rect()
+	if state.ended:
+		area.size.y -= 52
 	for id in vision.full + vision.centers:
 		var view = views[id]
 		var point: Vector2 = view.position*world_scale+origin
@@ -146,6 +155,7 @@ func _refresh_layers() -> void:
 			badge.show()
 			view.set_label_offset((candidate-point)/world_scale)
 			break
+	replay.queue_redraw()
 	traffic.queue_redraw()
 	var count = islands.size()
 	islands.resize(6)
@@ -183,6 +193,7 @@ func _gui_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseButton:
 		if event.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN] and event.pressed:
+			camera_input.emit()
 			zoom_at(1.16 if event.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0/1.16,event.position)
 			accept_event()
 		elif event.button_index in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_MIDDLE]:
@@ -224,6 +235,7 @@ func _gui_input(event: InputEvent) -> void:
 			point_at(landmark_at(event.position))
 	elif event is InputEventMouseMotion and held_button != 0:
 		if dragging or pressed_at.distance_to(event.position)>5:
+			camera_input.emit()
 			dragging = true
 			auto_fit = false
 			center -= event.relative/world_scale
@@ -235,6 +247,10 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 	var previous = vision
 	var moved_home = not state.is_empty() and s.current != state.current
 	var old_state = state
+	if s.ended != state.get("ended",false) or (s.ended and not is_same(s,state)):
+		replay.load_history(s)
+	if s.ended:
+		replay.show_city(selected)
 	state = s
 	var phase = WorldRules.phase(mini(60,s.turn+1))
 	$Ocean.material.set_shader_parameter("chaos",1.0 if s.ended else phase * 0.26)

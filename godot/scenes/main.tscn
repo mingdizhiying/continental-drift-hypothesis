@@ -332,6 +332,12 @@ layout_mode = 2
 size_flags_vertical = 3
 bbcode_enabled = true
 
+[node name="PlayTour" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Review"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "沿初访航线巡览六城"
+tooltip_text = "按初访顺序回顾每座岛的漂移轨迹和命运。可暂停或随时手动选城。"
+
 [node name="Tour" type="Button" parent="Margin/Layout/Body/SidePanel/SideLayout/Review"]
 unique_name_in_owner = true
 layout_mode = 2
