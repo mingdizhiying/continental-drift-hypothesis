@@ -4,6 +4,7 @@ const GRASS = ["b7b95f", "70aa67", "83b994", "9699a2", "dbb85a", "75a697"]
 const ROOF = ["bd4926", "257565", "3679a2", "704c83", "b26b29", "476884"]
 const Settlement = preload("res://scripts/settlement.gd")
 var village = Settlement.new()
+var life = preload("res://scripts/city_life.gd").new()
 var tiles: Array = []
 var edges: Array = []
 var index: int
@@ -25,7 +26,10 @@ var ripple = 0.0
 var pulse: Tween
 var coast: Array[Vector2] = []
 
-func set_atmosphere(visible_details: bool, stage: int, ended: bool) -> void:
+func _init() -> void:
+	add_child(life)
+
+func set_atmosphere(city: Dictionary, visible_details: bool, stage: int, ended: bool) -> void:
 	details = visible_details
 	damage = (1.0 if ended else stage * 0.23) if details and not shield else 0.0
 	if not details or damage == 1.0:
@@ -33,6 +37,7 @@ func set_atmosphere(visible_details: bool, stage: int, ended: bool) -> void:
 		shield = false
 		progress = 0
 		flame = 0
+	life.configure(self,city,stage,ended)
 	queue_redraw()
 
 func celebrate() -> void:
@@ -184,7 +189,8 @@ func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: 
 	current = home
 	chosen = focus
 	edges.clear()
-	for tile in tiles:
+	for tile_index in tiles.size():
+		var tile = tiles[tile_index]
 		for i in 4:
 			var a: Vector2 = tile[i]
 			var b: Vector2 = tile[(i+1)%4]
@@ -194,7 +200,7 @@ func configure(polys: Array, city_index: int, c: Dictionary, focus: bool, home: 
 					shared = true
 					break
 			if not shared:
-				edges.append([a,b])
+				edges.append([a,b,tile_index])
 	place_landmarks()
 	village.layout(tiles,altar,bases)
 	queue_redraw()
@@ -277,9 +283,17 @@ func _draw() -> void:
 			draw_line(v+down,w+down,Color("423e40"),1.1)
 		draw_line(a,b,Color("e2b875"),3.6,true)
 	rng.seed = art_seed
-	var ground = Color(GRASS[index]).lerp(Color("56405b"),damage)
+	var ecology: int = life.supplies.get("ecology",50)
+	var ground = Color(GRASS[index])
+	if ecology < 50:
+		ground = ground.lerp(Color("c18b57"),1.0-ecology*0.02)
+	elif ecology > 60:
+		ground = ground.lerp(Color("57b86d"),(ecology-60)*0.017)
+	ground = ground.lerp(Color("56405b"),damage)
+	var lush = life.bands.get("ecology",1) == 2
 	var props: Array = []
-	for tile in tiles:
+	for tile_index in tiles.size():
+		var tile = tiles[tile_index]
 		var u: Vector2 = tile[1]-tile[0]
 		var v: Vector2 = tile[3]-tile[0]
 		var mid: Vector2 = tile[0]+(u+v)*0.5
@@ -287,6 +301,9 @@ func _draw() -> void:
 		for j in 80:
 			var point: Vector2 = tile[0]+u*rng.randf_range(0.04,0.96)+v*rng.randf_range(0.04,0.96)
 			oval(point,rng.randf_range(0.45,2.4),rng.randf_range(0.25,0.85),Color("fff7a745") if j%2 else Color("4c692d36"))
+			if lush and j%11==0:
+				oval(point,1.4,0.95,Color("fff4db") if j%2 else Color("ffe170"))
+				oval(point+Vector2(1.8,0.75),0.7,0.65,Color("ff8876"))
 		for j in 16:
 			var point: Vector2 = mid+u*rng.randf_range(-0.43,0.43)+v*rng.randf_range(-0.43,0.43)
 			var scale_prop = rng.randf_range(6.0,14.0)
@@ -294,7 +311,15 @@ func _draw() -> void:
 				continue
 			if village.sites.values().any(func(site): return point.distance_to(site)<11):
 				continue
-			props.append([point, "pine" if j%5 else "stone",scale_prop])
+			# The same trees wither and recover as the island rotates.
+			var health = int(hash(Vector2i(j,art_seed ^ tile_index)) % 100)
+			props.append([point, "pine" if j%5 else "stone",scale_prop,health])
+	for line in life.cracks:
+		draw_polyline(line,Color("7950a880"),5,true)
+		draw_polyline(line,Color("391b4b"),2.75,true)
+		draw_polyline(line,Color("d496ff"),0.85,true)
+		var branch = line[2]+(line[4]-line[2]).rotated(0.85)
+		draw_line(line[2],branch,Color("502860"),1.1,true)
 	if damage < 1.0:
 		village.draw_roads(self)
 	for key in village.sites:
@@ -306,17 +331,23 @@ func _draw() -> void:
 	for item in props:
 		match item[1]:
 			"pine":
-				if damage > 0.4 and rng.randf() < damage*0.75:
+				if damage >= 1 or item[3] >= mini(100,ecology*2):
 					var p: Vector2 = item[0]
 					draw_line(p,p-Vector2(0,8),Color("5d4045"),1.4)
 					draw_line(p-Vector2(0,3),p-Vector2(3,6),Color("5d4045"),1.0)
 					draw_line(p-Vector2(0,5),p+Vector2(2,-7),Color("5d4045"),1.0)
 				else:
-					pine(item[0],item[2],(Color("398451") if index != 0 else Color("567739")).lerp(Color("493650"),damage))
+					var leaves = Color("398451") if index != 0 else Color("567739")
+					leaves = leaves.lerp(Color("b98037"),maxf(0,(55-ecology)/60.0))
+					pine(item[0],item[2]*(0.65+ecology*0.006),leaves.lerp(Color("493650"),damage*0.60))
 			"stone": rock(item[0],item[2]*0.46)
 			"site":
 				if damage >= 1.0:
-					rock(item[0],6)
+					var ruin = item[0]
+					for i in 3:
+						var foot = ruin + Vector2(i*4-4,0)
+						draw_line(foot,foot-Vector2(0,4+i%2*4),Color("473441"),3,true)
+					rock(ruin,6)
 				else:
 					village.draw_site(self,item[2],Color(ROOF[index]))
 			"town":

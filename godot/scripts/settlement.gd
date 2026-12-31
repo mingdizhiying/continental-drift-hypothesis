@@ -122,6 +122,14 @@ func route(start: String, finish: String) -> PackedVector2Array:
 	path.append(stops[finish])
 	return path
 
+func road(start: String, finish: String) -> Curve2D:
+	var path = Curve2D.new()
+	for point in route(start,finish):
+		# A stop can coincide with the junction on a foreshortened tile.
+		if path.point_count == 0 or path.get_point_position(path.point_count-1).distance_to(point)>0.01:
+			path.add_point(point)
+	return path
+
 func draw_roads(canvas: Node2D) -> void:
 	for i in links.size():
 		for j in links[i]:
@@ -141,9 +149,40 @@ func draw_roads(canvas: Node2D) -> void:
 				canvas.draw_line(foot+Vector2(0,2),foot-Vector2(0,3),Color("654937"),1.4,true)
 				canvas.draw_circle(foot-Vector2(0,3),0.8,Color("ffe4aa"))
 
+	if canvas.life.bands.get("trade",1) == 2:
+		cargo(canvas,pier.lerp(end,0.5)+across,3)
+
+func cargo(art, p: Vector2, count: int) -> void:
+	for i in count:
+		var foot = p+Vector2(i%2*5.4,-floori(i/2.0)*5)
+		art.draw_rect(Rect2(foot-Vector2(2.6,5),Vector2(5,5)),Color("764630"))
+		art.draw_rect(Rect2(foot-Vector2(2.2,4.6),Vector2(4.2,4.1)),Color("c47a3c"))
+		art.draw_line(foot-Vector2(2,4),foot+Vector2(2,-0.5),Color("ffda90"),0.8,true)
+		art.draw_line(foot+Vector2(-2,0),foot+Vector2(2,-4),Color("ffda90"),0.8,true)
+
+func bunting(art, p: Vector2) -> void:
+	for side in [-1,1]:
+		var a = p+Vector2(side*9,0)
+		art.draw_line(a,a-Vector2(0,16),Color("63403b"),0.8,true)
+	for i in 6:
+		var a = p+Vector2(-9+i*3,-16+sin(PI*i/6)*2.4)
+		var b = p+Vector2(-6+i*3,-16+sin(PI*(i+1)/6)*2.4)
+		art.draw_line(a,b,Color("602e25"),0.65,true)
+		art.poly([a,b,(a+b)*0.5+Vector2(0.4,3.4)],Color(["e85031","ffe456","4dcfce"][i%3]))
+
 func draw_field(art, p: Vector2, wood: Color, cream: Color, gold: Color) -> void:
 	var soil = Color("388892") if art.city_id=="tide" else wood
 	art.poly([p+Vector2(-10,0),p+Vector2(0,-6),p+Vector2(10,0),p+Vector2(0,6)],soil)
+	var food: int = art.life.supplies.get("food",50)
+	if food < 25:
+		for i in 4:
+			var a = p+Vector2(i*2-6,-i*1.2)
+			art.draw_line(a,a+Vector2(7,4.2),Color("97714a") if art.city_id!="tide" else Color("6db6be"),1.2,true)
+		for side in [-1,1]:
+			var a = p+Vector2(side*5,0)
+			art.draw_line(a,a-Vector2(0,7),Color("b29769"),1.25,true)
+			art.draw_line(a-Vector2(0,3),a+Vector2(side*2,-5),Color("deb46b"),0.9,true)
+		return
 	match art.city_id:
 		"grove":
 			for i in 5:
@@ -179,6 +218,18 @@ func draw_field(art, p: Vector2, wood: Color, cream: Color, gold: Color) -> void
 					art.draw_line(p+Vector2(1,0),p+Vector2(-1+i*2,-8+abs(i-1)*2),Color("b26a26"),1.4,true)
 					art.oval(p+Vector2(-1+i*2,-8+abs(i-1)*2),1,2.3,gold if art.city_id=="grain" else cream)
 
+	if food >= 65:
+		art.oval(p,11,6,Color("ffcb4945"))
+		for i in 3:
+			var a = p+Vector2(5+i*1.8,-6+(i%2)*3)
+			art.oval(a,2.9,3.5,Color("ae682f"))
+			art.oval(a-Vector2(0.4,1),2.5,3,Color("ffdb76"))
+			art.draw_line(a-Vector2(1.2,3.4),a+Vector2(1.2,-3.4),wood,0.8,true)
+	for i in mini(4,floori(food/20.0)):
+		var a = p+Vector2(i*3.5-6,4-absf(i-1.5))
+		art.oval(a,1.9,1.8,Color("905b39"))
+		art.oval(a-Vector2(0,1),1.6,1.7,cream)
+
 func draw_site(art, key: String, roof: Color) -> void:
 	var p: Vector2 = sites[key]
 	var wood = Color("704737")
@@ -192,6 +243,15 @@ func draw_site(art, key: String, roof: Color) -> void:
 			for dx in [-6,6]:
 				art.draw_line(p+Vector2(dx,1),p+Vector2(dx,-9),wood,1.5,true)
 			art.draw_rect(Rect2(p+Vector2(-7,-3),Vector2(14,4)),wood)
+			var trade = art.life.bands.get("trade",1)
+			if trade == 0:
+				art.draw_line(p+Vector2(-7,-9),p+Vector2(7,-9),wood,1.5,true)
+				art.draw_line(p+Vector2(-7,-8),p+Vector2(7,-8),Color("b76b50"),1.5,true)
+				art.draw_line(p+Vector2(-5,-6),p+Vector2(5,-3),Color("c1996f"),2.0,true)
+				return
+			if trade == 2:
+				bunting(art,p)
+				cargo(art,p+Vector2(-9,2),3)
 			for i in 5:
 				var a = p+Vector2(i*3-7.5,-7)
 				var tint = Color("d34735") if i%2==0 else cream
@@ -200,14 +260,22 @@ func draw_site(art, key: String, roof: Color) -> void:
 				art.draw_circle(a+Vector2(1.5,3),1.3,gold if i%2 else Color("93c647"))
 		"restore":
 			art.oval(p,8,3,Color("37776b"))
-			art.oval(p,6,2,Color("61e0db"))
+			var ecology = art.life.bands.get("ecology",1)
+			art.oval(p,3+3*ecology,1+ecology,Color("bc9a61") if ecology==0 else Color("61e0db"))
 			for i in 3:
 				var a = p+Vector2(i*5-5,-2)
 				art.draw_line(a,a-Vector2(0,7),wood,1.1,true)
+				if ecology==0 and i!=1:
+					art.draw_line(a-Vector2(0,3),a-Vector2(2,5),wood,0.9,true)
+					continue
 				art.draw_circle(a-Vector2(0,6),4 if i==1 else 3,Color("28824c"))
 				art.draw_circle(a-Vector2(1,7),2.6,Color("c2ed63"))
 		"forest":
-			art.pine(p+Vector2(4,-1),15,Color("285f44"))
+			if art.life.bands.get("ecology",1) == 0:
+				art.draw_line(p+Vector2(4,-1),p+Vector2(4,-6),wood,3.4,true)
+				art.oval(p+Vector2(4,-6),1.8,0.9,cream)
+			else:
+				art.pine(p+Vector2(4,-1),15,Color("285f44"))
 			for i in 3:
 				var a = p+Vector2(i*2-4,-i%2*3)
 				art.draw_line(a,a+Vector2(7,-3),wood,3.4,true)
@@ -219,12 +287,26 @@ func draw_site(art, key: String, roof: Color) -> void:
 			art.draw_rect(Rect2(p+Vector2(1,-16),Vector2(6,2)),wood)
 			art.cottage(p,0.97,Color("923d33"))
 			art.oval(p+Vector2(-2,-3),3,4,Color("472935"))
+			if art.life.cold_forge:
+				art.draw_line(p+Vector2(-4,-1),p+Vector2(0,-1),Color("9bb7c1"),1.3,true)
+				return
 			art.oval(p+Vector2(-2,-2),2,2.7,Color("ff7028"))
 			art.draw_circle(p+Vector2(-2,-1),1.35,cream)
 		"investigate":
 			art.cottage(p,1.05,roof)
 			art.draw_line(p+Vector2(-5,0),p+Vector2(-5,-16),wood,1,true)
-			art.poly([p+Vector2(-5,-16),p+Vector2(2,-14),p+Vector2(-5,-12)],cream)
+			var peace = art.life.bands.get("peace",1)
+			art.poly([p+Vector2(-5,-16),p+Vector2(2,-14),p+Vector2(-5,-12)],Color("e83228") if peace==0 else cream)
+			if peace==0:
+				for side in [-1,1]:
+					art.draw_line(p+Vector2(-6,side*2),p+Vector2(5,-side*2),wood,1.5,true)
+			if peace==2:
+				bunting(art,p)
+			if art.life.festival:
+				for dx in [-9,9]:
+					art.oval(p+Vector2(dx,-9),3,4,Color("ffae3e5a"))
+					art.oval(p+Vector2(dx,-9),1.8,2.7,Color("fa6028"))
+					art.oval(p+Vector2(dx,-9),0.85,2.1,Color("ffe98b"))
 		"reveal":
 			art.draw_rect(Rect2(p+Vector2(-6,-8),Vector2(12,9)),wood)
 			art.draw_rect(Rect2(p+Vector2(-6,-8),Vector2(12,3)),Color("c96b39"))
@@ -240,13 +322,7 @@ func draw_site(art, key: String, roof: Color) -> void:
 				art.draw_line(p+Vector2(4*i,0),p+Vector2(2*i,-13),wood,2,true)
 				art.draw_line(p+Vector2(3*i,-2),p+Vector2(-3*i,-10),cream,1,true)
 			art.draw_rect(Rect2(p+Vector2(-6,-13),Vector2(12,4)),wood)
-			if art.city_id=="grain":
-				var hub = p+Vector2(0,-10)
-				for i in 4:
-					var ray = Vector2.from_angle(PI*0.25+PI*0.5*i)
-					art.draw_line(hub,hub+ray*10,wood,1.4,true)
-					art.draw_line(hub+ray*4,hub+ray*10,cream,2.8,true)
-				art.draw_circle(hub,1.9,gold)
+			if art.life.windmill:
 				return
 			art.draw_line(p+Vector2(-3,-13),p+Vector2(5,-17),Color("29435b"),3,true)
 			art.draw_circle(p+Vector2(5,-17),1.7,gold)

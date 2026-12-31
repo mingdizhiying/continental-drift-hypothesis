@@ -237,7 +237,7 @@ func update_world(s: Dictionary, selected: String, config: WorldConfig, animate:
 		view.configure(c,config.cities[i],i,c.id == s.current,c.id == selected)
 		var details = WorldVision.details_allowed(s,c.id,config.fog_enabled)
 		view.apply_vision(level,details)
-		view.relief.set_atmosphere(details,phase,s.ended)
+		view.relief.set_atmosphere(c,details,WorldRules.phase(s.turn) if config.erosion_loss > 0 else 0,s.ended)
 		if s.ended:
 			view.get_node("LabelRoot/Status").text = CityEconomy.outcome(c,true).title
 			view.get_node("LabelRoot/Status").modulate = Color("ffe391") if c.barrier >= 6 else Color("d8bae8")

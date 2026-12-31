@@ -35,11 +35,7 @@ func play(kind: String, seconds: float) -> void:
 func walk(destination: String) -> void:
 	if destination == stop:
 		return
-	path.clear_points()
-	for point in village.route(stop,destination):
-		# A stop can coincide with the road junction on a foreshortened tile.
-		if path.point_count == 0 or path.get_point_position(path.point_count-1).distance_to(point)>0.01:
-			path.add_point(point)
+	path = village.road(stop,destination)
 	if path.point_count > 1 and path.get_baked_length() > 1.0:
 		await play("walk",clampf(path.get_baked_length()/145.0,0.3,1.05))
 	stop = destination

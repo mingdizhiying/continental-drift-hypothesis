@@ -37,7 +37,7 @@ func click(point: Vector2) -> void:
 	mouse(point,MOUSE_BUTTON_LEFT,false)
 
 func check_layout(game, view) -> void:
-	view.relief.set_atmosphere(true,0,false)
+	view.relief.set_atmosphere(game.state.cities[0],true,0,false)
 	var c = game.state.cities[0].duplicate(true)
 	for shape in TerritoryRules.SHAPES:
 		for angle in range(0,360,15):

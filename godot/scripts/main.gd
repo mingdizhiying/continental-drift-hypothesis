@@ -1,4 +1,5 @@
 extends PanelContainer
+const CityLife = preload("res://scripts/city_life.gd")
 const Stories = preload("res://scripts/city_stories.gd")
 const Guidance = preload("res://scripts/guidance.gd")
 var guide_target = ""
@@ -365,8 +366,17 @@ func render(animate: bool = false) -> void:
 	render_diplomacy(c, can_act)
 	var metric_nodes = {"food": %Food, "peace": %Peace, "trade": %Trade, "ecology": %Ecology}
 	for key in metric_nodes:
-		metric_nodes[key].get_node("Title").text = "%s  %d / 100" % [WorldRules.METRICS[key], c[key]]
-		metric_nodes[key].get_node("Bar").value = c[key]
+		var meter = metric_nodes[key]
+		var title = meter.get_node("Title")
+		var band = CityLife.band(key,c[key])
+		title.text = "%s  %d / 100" % [WorldRules.METRICS[key],c[key]]
+		title.modulate = Color.WHITE
+		meter.tooltip_text = ""
+		if not state.ended or c.barrier >= 6:
+			title.text += "  ·  " + CityLife.NAMES[key][band]
+			title.modulate = [Color("ffab8c"),Color.WHITE,Color("a9efd0")][band]
+			meter.tooltip_text = CityLife.HINTS[key]
+		meter.get_node("Bar").value = c[key]
 	for button in %Actions.get_children():
 		var spec = rules.action_spec(c, button.get_meta("action_id"))
 		var blocked = CityEconomy.block(c, spec)
@@ -695,10 +705,11 @@ func show_ending() -> void:
 	%EndingDialog.popup_centered(Vector2i(minf(800, bounds.x - 48), minf(680, bounds.y - 48)))
 
 func show_rules() -> void:
-	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n点击本城建筑或右侧行动卡派遣使者。缩至远景时先点建筑靠近，再点一次执行。快速模式可跳过演出。每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n[color=#e2bd79]城市治理[/color]\n"
+	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n点击本城建筑或右侧行动卡派遣使者。缩至远景时先点建筑靠近，再点一次执行。快速模式可跳过演出。每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n"
+	text += "[color=#e2bd79]看懂岛上的变化[/color]\n田边的粮袋、港口的货箱、议事厅的旗帜和林间花草会随城况变化。悬停右侧四项指标可查看对应关系。粮食达到65且安定达到60时，议事厅挂起节灯。海岸的紫色裂隙代表混沌入侵，屏障合拢后消退。\n\n"
 	text += "[color=#e2bd79]抵御混沌[/color]\n1–15轮初潮，16–30轮每三轮侵蚀一次，31–45轮每两轮一次，46–60轮每轮一次。每期首轮开始，未完成屏障的城市每次损失%d生态。生态誓约可以抑制损失，灯塔只能驱散迷雾。\n第60轮只看屏障达到6/6的城市数。无城获救为长夜，部分获救为孤光，全部获救为共誓。所有未受庇护的城市都将衰败。\n\n" % config.erosion_loss
 	var home = WorldRules.city(state,state.current)
-	text += "%s · 当前誓约下的收支\n" % escape_bb(home.name)
+	text += "[color=#e2bd79]城市治理[/color]\n%s · 当前誓约下的收支\n" % escape_bb(home.name)
 	for action in config.actions:
 		var spec = Stories.action(home,rules.action_spec(home,action.id))
 		text += "%s（%s）　支付%s，获得%s。\n" % [escape_bb(spec.name),escape_bb(action.title),CityEconomy.describe(spec.cost,"−") if not spec.cost.is_empty() else "无",CityEconomy.describe(spec.gain,"+") if not spec.gain.is_empty() else "无直接收益"]

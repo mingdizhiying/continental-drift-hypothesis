@@ -1,5 +1,6 @@
 extends RefCounted
 ## Presentation only. Stable city/action IDs keep local names out of rule matching.
+const Life = preload("res://scripts/city_life.gd")
 const PORTS = {
 	"ember": {
 		"writer":"铸匠烬", "place":"赤砧工坊", "tower":"炉心灯塔", "color":"f2aa78",
@@ -234,12 +235,34 @@ static func dispatch(config: WorldConfig, before: Dictionary, after: Dictionary)
 		if active != WorldRules.oath_active(c):
 			var condition = old.oath.condition
 			note.signs.append("誓火暂熄，%s恢复至%d即可重燃。" % [WorldRules.METRICS[condition.metric],condition.min] if active else "誓火重新燃起，下轮起恢复守护。")
+	if not after.ended or c.barrier >= 6:
+		var sight = street_news(old,c)
+		if not sight.is_empty():
+			note.signs.append(sight)
 	if after.current != order.city:
 		var next = WorldRules.city(after,after.current)
 		note.destination = next.name
 		note.first_visit = next.visits == 1
 		note.arrival = port(next).arrival if next.visits == 1 else port(next).get("return")
 	return note
+
+# One visible change per letter, with hardship taking precedence over a festival.
+static func street_news(old: Dictionary, c: Dictionary) -> String:
+	var hardship = {"food":"粮袋见底了，田边只剩几根支架。","peace":"议事厅升起了红旗，街上的行人少了。","ecology":"水塘见了底，岸边只剩些干枝。","trade":"摊主收起了市集的遮篷。"}
+	var recovery = {"food":"仓里又有粮袋可搬了。","peace":"议事厅撤下红旗，街上又有人走动了。","ecology":"塘里重新蓄起了水，树苗也冒出了新叶。","trade":"摊主重新撑起了遮篷。"}
+	var plenty = {"trade":"码头上堆起了货箱，商贩们挂起了彩旗。","food":"粮袋码成了垛，田边都快放不下了。","ecology":"林间开满了细小的花。","peace":"街坊在议事厅前拉起了彩带。"}
+	for key in hardship:
+		if Life.band(key,old[key]) > 0 and Life.band(key,c[key]) == 0:
+			return hardship[key]
+	if WorldRules.event_matches("feast",c,{}) and not WorldRules.event_matches("feast",old,{}):
+		return "仓里有余粮，街坊们在议事厅前挂起了节灯。"
+	for key in recovery:
+		if Life.band(key,old[key]) == 0 and Life.band(key,c[key]) > 0:
+			return recovery[key]
+	for key in plenty:
+		if Life.band(key,old[key]) < 2 and Life.band(key,c[key]) == 2:
+			return plenty[key]
+	return ""
 
 static func fate(c: Dictionary, outcome: String) -> String:
 	var local = port(c)
@@ -248,10 +271,10 @@ static func fate(c: Dictionary, outcome: String) -> String:
 	if outcome == "待修复":
 		return "我们在%s守着基座。还差%d座，等你再次靠岸。" % [local.place,6-c.barrier]
 	var line = "%s的灯还亮着，混沌停在了光幕外。" % local.place
-	line += "我们正分着剩下的口粮。" if c.food < 20 else "仓里还有余粮。"
-	line += "街坊仍有争执。" if c.peace < 35 else "守夜的人轮流换班。"
-	line += "商铺大都关了门。" if c.trade < 20 else "小贩们又支起了摊。"
-	return line + ("岸边林地还要补种。" if c.ecology < 30 else "林子里又有了鸟声。")
+	line += "我们正分着剩下的口粮。" if Life.band("food",c.food)==0 else "仓里还有余粮。"
+	line += "街坊仍有争执。" if Life.band("peace",c.peace)==0 else "守夜的人轮流换班。"
+	line += "商铺大都关了门。" if Life.band("trade",c.trade)==0 else "小贩们又支起了摊。"
+	return line + ("岸边林地还要补种。" if Life.band("ecology",c.ecology)==0 else "林子里又有了鸟声。")
 
 static func history_line(entry: Dictionary, notes: Dictionary) -> String:
 	var note = notes.get(entry.turn,{})
