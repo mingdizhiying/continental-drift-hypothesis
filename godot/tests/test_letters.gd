@@ -12,6 +12,7 @@ func check(ok: bool, reason: String) -> void:
 func run() -> void:
 	var game = load("res://scenes/main.tscn").instantiate()
 	game.initial_seed = 123
+	game.play_prologue = false
 	root.add_child(game)
 	game.get_node("%FastMode").button_pressed = true
 	await process_frame

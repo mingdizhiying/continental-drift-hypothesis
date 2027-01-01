@@ -7,6 +7,10 @@ var letters: Dictionary = {}
 @export var config: WorldConfig
 ## -1 generates a new seed. Set an integer to replay the same initial territories.
 @export var initial_seed: int = -1
+## 在编辑器中可关闭自动播放，仍可通过誓典重看。
+@export var play_prologue = true
+var reading_index = true
+var page_button: Button
 var rules: WorldRules
 var state: Dictionary
 var selected: String
@@ -137,7 +141,25 @@ func _ready() -> void:
 	%EchoDialog.theme = theme
 	%EndingDialog.theme = theme
 	%RulesDialog.theme = theme
+	page_button = %RulesDialog.add_button("完整规则",true,"page")
+	%RulesDialog.add_button("重温序章",true,"replay")
+	%RulesDialog.custom_action.connect(book_action)
+	%Prologue.finished.connect(finish_prologue)
 	reset_world()
+	if play_prologue:
+		start_prologue()
+
+func start_prologue() -> void:
+	if busy:
+		return
+	pause_tour()
+	busy = true
+	%WorldMap.locked = true
+	%Prologue.begin(%BookIcon)
+
+func finish_prologue() -> void:
+	busy = false
+	%WorldMap.locked = false
 
 static func escape_bb(text: String) -> String:
 	return text.replace("[", "[lb]")
@@ -858,9 +880,46 @@ func show_ending() -> void:
 		text += "\n" + escape_bb(excerpt) + "\n"
 	%EndingDialog.get_node("Content").text = text
 	var bounds = get_viewport_rect().size
-	%EndingDialog.popup_centered(Vector2i(minf(800, bounds.x - 48), minf(680, bounds.y - 48)))
+	%EndingDialog.popup_centered(Vector2i(minf(800, bounds.x - 48), minf(720, bounds.y - 48)))
+
+func book_action(action: StringName) -> void:
+	match action:
+		"page":
+			open_page(not reading_index)
+		"replay":
+			%RulesDialog.hide()
+			start_prologue()
 
 func show_rules() -> void:
+	if busy:
+		return
+	open_page(true)
+	var bounds = get_viewport_rect().size
+	%RulesDialog.popup_centered(Vector2i(minf(780, bounds.x - 48), minf(720, bounds.y - 48)))
+
+func open_page(index: bool) -> void:
+	reading_index = index
+	page_button.text = "完整规则" if index else "名词索引"
+	%RulesDialog.title = "群岛誓典 · " + ("名词索引" if index else "完整规则")
+	var page: RichTextLabel = %RulesDialog.get_node("Content")
+	page.text = glossary() if index else rule_text()
+	page.scroll_to_line(0)
+
+func glossary() -> String:
+	var text = "[color=#e2bd79][font_size=24]致巡行六城的神使[/font_size][/color]\n每到一城，先与城民立誓，再经营城池、筑起屏障。终潮时，只有屏障完整的城市能留下来。\n"
+	var entries = [
+		["驻守与行动力", "每城驻守六轮。治理或调停一次花 1 点行动力，推进一轮。用尽后自动启航，优先前往最近的未访城市。查看、立誓和点灯都不耗行动力。"],
+		["誓约与圣坛", "点圣坛，选一句誓词或亲手写下，查验后确认。每城只留一誓，离任后仍在。轮初不满足条件时，誓约暂时休眠。"],
+		["混沌与屏障", "第 16 轮起，混沌逐渐侵蚀未受庇护城市的生态。点选基座查看修筑条件，修满六座才能合拢屏障。离任不会丢失进度。"],
+		["迷雾与灯塔", "雾中可见本城、接壤或重叠的领土和通商城中心。点灯%s，全图亮至下次行动结算。岛屿永久停止漂移和旋转。灯塔无法抵挡混沌。" % ("消耗" + CityEconomy.describe(config.beacon_cost," ") if not config.beacon_cost.is_empty() else "免费")],
+		["争夺与休战", "岛屿可以相互穿过，重叠时双方损失粮食、安定和繁荣。在「领地外交」选择对方，花 %d 繁荣调停，双方从本轮起休战三轮。" % WorldRules.DIPLOMACY_COST],
+		["终潮", "第 60 轮，六城皆失守为「长夜」，部分获救为「孤光」，六城皆受庇护为「共誓」。"]
+	]
+	for entry in entries:
+		text += "\n[color=#e2bd79][b]%s[/b][/color]\n%s\n" % entry
+	return text + "\n[color=#e2bd79]翻到「完整规则」，可查阅%s的行动收支、誓约条件与市民事件。[/color]" % escape_bb(WorldRules.city(state,state.current).name)
+
+func rule_text() -> String:
 	var text = "[color=#e2bd79][font_size=24]城市终将远行，你留下什么不变？[/font_size][/color]\n\n点击本城建筑或右侧行动卡派遣使者。缩至远景时先点建筑靠近，再点一次执行。快速模式可跳过演出。每次有效行动推进一轮，未被固定的城市继续漂移与旋转；查看和立誓不消耗轮次。每六轮启航，先去最近的未驻守城市。第30轮结束抵达第六城，第36轮起就近回访其他城市。第60轮结算，不再迁城。每局随机四格板块、朝向和旋转速度，允许重叠穿过，不阻挡或合并。\n\n"
 	text += "[color=#e2bd79]看懂岛上的变化[/color]\n田边的粮袋、港口的货箱、议事厅的旗帜和林间花草会随城况变化。悬停右侧四项指标可查看对应关系。粮食达到65且安定达到60时，议事厅挂起节灯。海岸的紫色裂隙代表混沌入侵，屏障合拢后消退。\n\n"
 	text += "[color=#e2bd79]抵御混沌[/color]\n1–15轮初潮，16–30轮每三轮侵蚀一次，31–45轮每两轮一次，46–60轮每轮一次。每期首轮开始，未完成屏障的城市每次损失%d生态。生态誓约可以抑制损失，灯塔只能驱散迷雾。\n第60轮只看屏障达到6/6的城市数。无城获救为长夜，部分获救为孤光，全部获救为共誓。所有未受庇护的城市都将衰败。\n\n" % config.erosion_loss
@@ -878,6 +937,4 @@ func show_rules() -> void:
 		text += "%s：%s；%s。\n" % [escape_bb(e.title), escape_bb(e.condition), "可重复" if e.repeat else "每城最多一次"]
 	text += "\n[color=#e2bd79]领地关系、外交与 AI[/color]\n每格64单位，按旋转多边形的实际重叠面积和边界间距判断关系。重叠争夺双方粮食、安定和繁荣；未重叠且间距不超过一格时贸易，远离所有领地时隔绝。贸易每城每轮合计封顶4粮食、8繁荣。\n外交调停需8繁荣并推进一轮，选择当前重叠且未休战的其他城市；从本轮起休战三轮，双方不争夺、不贸易，与第三城互动照常。\n默认完整离线运行。真实 AI 需启动 tools/godot-proxy.mjs，密钥只保存在代理端；请求失败会明确回退。\n\n[color=#e2bd79]进度与导出[/color]\n导出 JSON 包含种子、领地形状/角度/角速度、外交协议、支付成本、任期结果、全部行动和逐轮快照。关闭或重开世界会清空进度，暂不支持读档。"
 	text += "\n\n[color=#e2bd79]迷雾与灯塔[/color]\n默认只能看见当前治理城市的领土、与它实际接触或重叠的领土，以及通商城市的中心点；贸易中心不显示领土，接壤城市不显示城内指标。选择其他可见领土不会扩大视野，迷雾只影响视野，不影响迁城。\n点亮灯塔支付%s，不推进轮次，也不触发市民事件。灯塔在本局永久点亮，中心与旋转都固定，离任后仍保留。每城只可点亮一次。固定位置会影响城市间距离，可能改变初访顺序和回访路线。旧位置誓约不会覆盖灯塔的固定坐标。\n点亮时立即获得当前轮的全图视野；查看、立誓、失败操作均不消耗，下一次成功行动结算后恢复迷雾。灯塔不持续提供远方视野。完整JSON导出仍包含隐藏世界数据，供复盘调试。" % (CityEconomy.describe(config.beacon_cost, "−") if not config.beacon_cost.is_empty() else "无")
-	%RulesDialog.get_node("Content").text = "[color=#e2bd79]海图操作[/color]\n滚轮以指针为中心缩放，按住左键或中键拖动。点击岛屿或城名在海图上查看情报。右栏始终治理当前驻守的城市。全景仅展示当前可见的城市，定位本城可回到治理城市。\n\n" + text
-	var bounds = get_viewport_rect().size
-	%RulesDialog.popup_centered(Vector2i(minf(780, bounds.x - 48), minf(680, bounds.y - 48)))
+	return "[color=#e2bd79]海图操作[/color]\n滚轮以指针为中心缩放，按住左键或中键拖动。点击岛屿或城名在海图上查看情报。右栏始终治理当前驻守的城市。全景仅展示当前可见的城市，定位本城可回到治理城市。\n\n" + text

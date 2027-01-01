@@ -22,6 +22,7 @@ func run() -> void:
 	root.size = Vector2i(1440,960)
 	var game = load("res://scenes/main.tscn").instantiate()
 	game.initial_seed = 2
+	game.play_prologue = false
 	root.add_child(game)
 	var map = game.get_node("%WorldMap")
 	var play = game.get_node("%PlayTour")

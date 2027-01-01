@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="Main"]
 [ext_resource type="Theme" path="res://theme/atlas.tres" id="Theme"]
@@ -8,6 +8,8 @@
 [ext_resource type="Script" path="res://scripts/ai_client.gd" id="AI"]
 [ext_resource type="PackedScene" path="res://scenes/action_card.tscn" id="ActionCard"]
 [ext_resource type="PackedScene" path="res://scenes/echo_dialog.tscn" id="Echo"]
+[ext_resource type="PackedScene" path="res://scenes/prologue.tscn" id="Prologue"]
+[ext_resource type="Texture2D" path="res://art/codex.svg" id="Codex"]
 
 [sub_resource type="StyleBoxFlat" id="Background"]
 bg_color = Color(0.035, 0.075, 0.09, 1)
@@ -69,7 +71,25 @@ text = "本地模拟"
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 4
-text = "航行手册"
+custom_minimum_size = Vector2(128, 44)
+text = "群岛誓典"
+alignment = 2
+tooltip_text = "翻阅名词索引与完整规则，或重温神使授命的故事。"
+
+[node name="BookIcon" type="TextureRect" parent="Margin/Layout/Header/RulesButton"]
+unique_name_in_owner = true
+layout_mode = 1
+anchor_top = 0.5
+anchor_bottom = 0.5
+offset_left = 7.0
+offset_top = -17.5
+offset_right = 37.0
+offset_bottom = 17.5
+mouse_filter = 2
+texture_filter = 4
+texture = ExtResource("Codex")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="ExportButton" type="Button" parent="Margin/Layout/Header"]
 unique_name_in_owner = true
@@ -681,9 +701,9 @@ theme_override_font_sizes/normal_font_size = 17
 
 [node name="RulesDialog" type="AcceptDialog" parent="."]
 unique_name_in_owner = true
-title = "使者的航行手册"
+title = "群岛誓典"
 size = Vector2i(780, 660)
-ok_button_text = "合上手册"
+ok_button_text = "合上誓典"
 
 [node name="Content" type="RichTextLabel" parent="RulesDialog"]
 offset_left = 22.0
@@ -696,3 +716,7 @@ bbcode_enabled = true
 theme_override_font_sizes/normal_font_size = 16
 [node name="EchoDialog" parent="." instance=ExtResource("Echo")]
 unique_name_in_owner = true
+
+[node name="Prologue" parent="." instance=ExtResource("Prologue")]
+unique_name_in_owner = true
+layout_mode = 2

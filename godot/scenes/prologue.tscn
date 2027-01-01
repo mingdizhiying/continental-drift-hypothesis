@@ -1,0 +1,61 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/prologue.gd" id="Script"]
+[ext_resource type="Texture2D" path="res://art/codex.svg" id="Book"]
+
+[node name="Prologue" type="Control"]
+visible = false
+z_index = 100
+layout_mode = 2
+focus_mode = 2
+mouse_filter = 0
+clip_contents = true
+script = ExtResource("Script")
+
+[node name="Book" type="TextureRect" parent="."]
+layout_mode = 0
+mouse_filter = 2
+texture_filter = 4
+texture = ExtResource("Book")
+expand_mode = 1
+
+[node name="Controls" type="HBoxContainer" parent="."]
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = -270.0
+offset_right = 270.0
+offset_top = -96.0
+offset_bottom = -52.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="Back" type="Button" parent="Controls"]
+layout_mode = 2
+focus_mode = 0
+custom_minimum_size = Vector2(98, 40)
+text = "上一格"
+
+[node name="Pause" type="Button" parent="Controls"]
+layout_mode = 2
+focus_mode = 0
+custom_minimum_size = Vector2(110, 40)
+text = "暂停播放"
+
+[node name="Next" type="Button" parent="Controls"]
+layout_mode = 2
+focus_mode = 0
+custom_minimum_size = Vector2(118, 40)
+theme_type_variation = &"GoldButton"
+text = "下一格  ›"
+
+[node name="Skip" type="Button" parent="Controls"]
+layout_mode = 2
+focus_mode = 0
+custom_minimum_size = Vector2(116, 40)
+text = "跳过序章"

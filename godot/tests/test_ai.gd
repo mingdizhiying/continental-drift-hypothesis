@@ -28,6 +28,7 @@ func run() -> void:
 	game.config = game.config.duplicate(true)
 	game.config.fog_enabled = false
 	game.initial_seed = 123
+	game.play_prologue = false
 	root.add_child(game)
 	game.get_node("%FastMode").button_pressed = true
 	await process_frame

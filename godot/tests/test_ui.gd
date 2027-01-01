@@ -80,6 +80,7 @@ func run() -> void:
 	game.config = game.config.duplicate(true)
 	game.config.fog_enabled = false
 	game.initial_seed = 123
+	game.play_prologue = false
 	root.add_child(game)
 	game.get_node("%FastMode").button_pressed = true
 	game.get_node("%EchoDialog").visibility_changed.connect(func():
@@ -189,6 +190,7 @@ func run() -> void:
 	check(game.get_node("%History").visible, "History expand failed")
 	game.get_node("%HistoryToggle").button_pressed = false
 	game.get_node("%RulesButton").pressed.emit()
+	game.page_button.pressed.emit()
 	check(game.get_node("%RulesDialog").visible and game.get_node("%RulesDialog/Content").text.contains("街巷守望"), "Event guide missing")
 	game.get_node("%RulesDialog").hide()
 	game.reset_world()
