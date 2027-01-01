@@ -1,0 +1,46 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/world_map.gd" id="1"]
+[ext_resource type="Shader" path="res://scripts/sea.gdshader" id="2"]
+
+[sub_resource type="FastNoiseLite" id="Noise"]
+noise_type = 3
+frequency = 0.012
+fractal_octaves = 5
+
+[sub_resource type="NoiseTexture2D" id="Surface"]
+width = 512
+height = 512
+seamless = true
+noise = SubResource("Noise")
+
+[sub_resource type="ShaderMaterial" id="Ocean"]
+resource_local_to_scene = true
+shader = ExtResource("2")
+shader_parameter/waves = SubResource("Surface")
+
+[node name="WorldMap" type="Control"]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+clip_contents = true
+mouse_default_cursor_shape = 13
+script = ExtResource("1")
+
+[node name="Ocean" type="ColorRect" parent="."]
+material = SubResource("Ocean")
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+show_behind_parent = true
+
+[node name="World" type="Node2D" parent="."]
